@@ -107,6 +107,9 @@ export default function GuruPage() {
   const [cetakMenuOpen, setCetakMenuOpen] = useState(false);
   const [nilaiView, setNilaiView] = useState<"input" | "saved">("input");
   const [showRubricGuide, setShowRubricGuide] = useState(false);
+  const [savedTopicFilter, setSavedTopicFilter] = useState("ALL");
+  const [savedStatusFilter, setSavedStatusFilter] = useState<"ALL" | "UNGRADED" | "BELOW_KKM" | "REMEDIAL">("ALL");
+  const [expandedSavedIds, setExpandedSavedIds] = useState<Record<string, boolean>>({});
 
   function showToast(t: string) {
     setToast(t);
@@ -1503,92 +1506,192 @@ export default function GuruPage() {
             <option value="Penyesuaian KKM inklusi" />
           </datalist>
 
-          {/* MODE LIHAT NILAI TERSIMPAN (RAMAH HP & LAPTOP) */}
-          {nilaiView === "saved" && (
-            <div className="space-y-3">
-              {active.assessmentTopics.length === 0 ? (
-                <p className="text-sm text-slate-400">Belum ada topik penilaian pada kelas ini.</p>
-              ) : (
-                displayedStudents.map((st: any) => {
-                  const stAvgRaw = getStudentAvg(st);
-                  const stFinal = stAvgRaw === 999 ? null : Math.round(stAvgRaw);
-                  const finalRubric = stFinal !== null ? getMinistryRubricByScore(stFinal) : null;
-                  return (
-                    <div
-                      key={st.id}
-                      className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5"
+          {/* MODE LIHAT NILAI TERSIMPAN (RINGKAS 1 BARIS PER SISWA + FILTER CEPAT) */}
+          {nilaiView === "saved" && (() => {
+            const topicsToShow =
+              savedTopicFilter === "ALL"
+                ? active.assessmentTopics
+                : active.assessmentTopics.filter((t: any) => t.id === savedTopicFilter);
+
+            const filteredSavedStudents = displayedStudents.filter((st: any) => {
+              const stAvgRaw = getStudentAvg(st);
+              const stFinal = stAvgRaw === 999 ? null : Math.round(stAvgRaw);
+              if (savedStatusFilter === "UNGRADED") {
+                return topicsToShow.some((t: any) => !t.scores.some((s: any) => s.studentId === st.id));
+              }
+              if (savedStatusFilter === "BELOW_KKM") {
+                return stFinal !== null && stFinal < active.subject.kkm;
+              }
+              if (savedStatusFilter === "REMEDIAL") {
+                return topicsToShow.some((t: any) =>
+                  t.scores.some((s: any) => s.studentId === st.id && s.isRemedial)
+                );
+              }
+              return true;
+            });
+
+            const allExpanded =
+              filteredSavedStudents.length > 0 &&
+              filteredSavedStudents.every((s: any) => expandedSavedIds[s.id]);
+
+            return (
+              <div className="space-y-3">
+                {/* Filter Bar Riwayat Nilai Tersimpan */}
+                <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={savedTopicFilter}
+                      onChange={(e) => setSavedTopicFilter(e.target.value)}
+                      className="border rounded-xl px-3 py-1.5 bg-white font-semibold"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <p className="font-bold text-sm text-slate-900">{st.name}</p>
-                          <p className="text-xs text-slate-500">NIS: {st.nis}</p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`text-xs font-extrabold px-3 py-1 rounded-xl ${
-                              stFinal !== null && stFinal < active.subject.kkm
-                                ? "bg-rose-100 text-rose-800"
-                                : "bg-emerald-100 text-emerald-800"
-                            }`}
+                      <option value="ALL">Semua Topik ({active.assessmentTopics.length})</option>
+                      {active.assessmentTopics.map((t: any) => (
+                        <option key={t.id} value={t.id}>
+                          {t.title} ({t.isPublished ? "Terbit" : "Draft"})
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={savedStatusFilter}
+                      onChange={(e) => setSavedStatusFilter(e.target.value as any)}
+                      className="border rounded-xl px-3 py-1.5 bg-white font-semibold"
+                    >
+                      <option value="ALL">Semua Status ({displayedStudents.length})</option>
+                      <option value="UNGRADED">Ada Nilai Kosong / Belum Dinilai</option>
+                      <option value="BELOW_KKM">Di Bawah KKM (&lt; {active.subject.kkm})</option>
+                      <option value="REMEDIAL">Sudah Remedial</option>
+                    </select>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next: Record<string, boolean> = {};
+                      if (!allExpanded) {
+                        filteredSavedStudents.forEach((s: any) => {
+                          next[s.id] = true;
+                        });
+                      }
+                      setExpandedSavedIds(next);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-white border border-slate-300 font-bold text-slate-700 hover:bg-slate-100"
+                  >
+                    {allExpanded ? "Tutup Semua Rincian" : "Buka Semua Rincian"}
+                  </button>
+                </div>
+
+                {active.assessmentTopics.length === 0 ? (
+                  <p className="text-sm text-slate-400">Belum ada topik penilaian pada kelas ini.</p>
+                ) : filteredSavedStudents.length === 0 ? (
+                  <p className="text-sm text-slate-500 p-4 rounded-2xl bg-slate-50 border text-center">
+                    Tidak ada siswa yang sesuai filter saat ini.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-slate-200 border border-slate-200 rounded-2xl overflow-hidden bg-white">
+                    {filteredSavedStudents.map((st: any) => {
+                      const stAvgRaw = getStudentAvg(st);
+                      const stFinal = stAvgRaw === 999 ? null : Math.round(stAvgRaw);
+                      const finalRubric = stFinal !== null ? getMinistryRubricByScore(stFinal) : null;
+                      const filledTopicsCount = topicsToShow.filter((t: any) =>
+                        t.scores.some((s: any) => s.studentId === st.id)
+                      ).length;
+                      const isExpanded = !!expandedSavedIds[st.id];
+
+                      return (
+                        <div key={st.id} className="bg-white">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedSavedIds((prev) => ({
+                                ...prev,
+                                [st.id]: !prev[st.id],
+                              }))
+                            }
+                            className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-slate-50 transition"
                           >
-                            Nilai Akhir: {stFinal ?? "-"} {finalRubric ? `(${finalRubric.code})` : ""}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                        {active.assessmentTopics.map((t: any) => {
-                          const saved = t.scores.find((s: any) => s.studentId === st.id);
-                          return (
-                            <div
-                              key={t.id}
-                              className="p-2.5 rounded-xl bg-white border border-slate-200 text-xs space-y-1"
-                            >
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="font-bold text-slate-800 truncate">{t.title}</span>
-                                <span
-                                  className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${
-                                    t.isPublished
-                                      ? "bg-emerald-600 text-white"
-                                      : "bg-slate-200 text-slate-700"
-                                  }`}
-                                >
-                                  {t.isPublished ? "Terbit" : "Draft"}
-                                </span>
-                              </div>
-                              {saved ? (
-                                <>
-                                  <div className="flex items-center justify-between">
-                                    <span className="text-base font-extrabold text-emerald-700">
-                                      {saved.score}
-                                    </span>
-                                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700">
-                                      <CheckCircle2 className="h-3 w-3" /> Tersimpan
-                                    </span>
-                                  </div>
-                                  {saved.isRemedial && (
-                                    <p className="text-[10px] font-semibold text-amber-700">
-                                      {saved.initialScore != null
-                                        ? `Awal: ${saved.initialScore} → Remedial: ${saved.score}`
-                                        : "Sudah Remedial"}
-                                    </p>
-                                  )}
-                                  {saved.rubricNote && (
-                                    <p className="text-[11px] text-slate-600">{saved.rubricNote}</p>
-                                  )}
-                                </>
-                              ) : (
-                                <p className="text-[11px] text-slate-400 italic">Belum dinilai</p>
-                              )}
+                            <div className="min-w-0">
+                              <p className="font-bold text-sm text-slate-900 truncate">{st.name}</p>
+                              <p className="text-[11px] text-slate-500">
+                                NIS: {st.nis} • {filledTopicsCount}/{topicsToShow.length} topik terisi
+                              </p>
                             </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          )}
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span
+                                className={`text-xs font-extrabold px-2.5 py-1 rounded-xl ${
+                                  stFinal !== null && stFinal < active.subject.kkm
+                                    ? "bg-rose-100 text-rose-800"
+                                    : "bg-emerald-100 text-emerald-800"
+                                }`}
+                              >
+                                {stFinal ?? "-"} {finalRubric ? `(${finalRubric.code})` : ""}
+                              </span>
+                              <ChevronDown
+                                className={`h-4 w-4 text-slate-400 transition-transform ${
+                                  isExpanded ? "rotate-180" : ""
+                                }`}
+                              />
+                            </div>
+                          </button>
+
+                          {isExpanded && (
+                            <div className="px-4 pb-4 pt-1 bg-slate-50/70 grid sm:grid-cols-2 lg:grid-cols-3 gap-2 border-t border-slate-100">
+                              {topicsToShow.map((t: any) => {
+                                const saved = t.scores.find((s: any) => s.studentId === st.id);
+                                return (
+                                  <div
+                                    key={t.id}
+                                    className="p-2.5 rounded-xl bg-white border border-slate-200 text-xs space-y-1"
+                                  >
+                                    <div className="flex items-center justify-between gap-1">
+                                      <span className="font-bold text-slate-800 truncate">
+                                        {t.title}
+                                      </span>
+                                      <span
+                                        className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${
+                                          t.isPublished
+                                            ? "bg-emerald-600 text-white"
+                                            : "bg-slate-200 text-slate-700"
+                                        }`}
+                                      >
+                                        {t.isPublished ? "Terbit" : "Draft"}
+                                      </span>
+                                    </div>
+                                    {saved ? (
+                                      <>
+                                        <div className="flex items-center justify-between">
+                                          <span className="text-base font-extrabold text-emerald-700">
+                                            {saved.score}
+                                          </span>
+                                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700">
+                                            <CheckCircle2 className="h-3 w-3" /> Tersimpan
+                                          </span>
+                                        </div>
+                                        {saved.isRemedial && (
+                                          <p className="text-[10px] font-semibold text-amber-700">
+                                            {saved.initialScore != null
+                                              ? `Awal: ${saved.initialScore} → Remedial: ${saved.score}`
+                                              : "Sudah Remedial"}
+                                          </p>
+                                        )}
+                                        {saved.rubricNote && (
+                                          <p className="text-[11px] text-slate-600">{saved.rubricNote}</p>
+                                        )}
+                                      </>
+                                    ) : (
+                                      <p className="text-[11px] text-slate-400 italic">Belum dinilai</p>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Tampilan Kartu Ramah HP (Input Per-Topik ke Bawah + Edit/Hapus/Terbitkan Topik + Rubrik) */}
           {nilaiView === "input" && active.assessmentTopics.length > 0 && (() => {
