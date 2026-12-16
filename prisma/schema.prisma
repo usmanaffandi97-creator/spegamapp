@@ -1,0 +1,476 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model SchoolSettings {
+  id                     String  @id @default("default")
+  schoolName             String  @default("SMP Negeri 1 Terpadu")
+  npsn                   String  @default("20500001")
+  address                String  @default("Jl. Pendidikan No. 1, Kota")
+  principalName          String  @default("Drs. H. Hendra Kusuma, M.Pd.")
+  principalNip           String  @default("197001011995031001")
+  academicYear           String  @default("2026/2027")
+  semester               String  @default("GANJIL") // GANJIL, GENAP
+  pemkotLogoDataUrl      String?
+  schoolLogoDataUrl      String?
+  principalSignDataUrl   String?
+  schoolStampDataUrl     String?
+  maxEkskulChoice        Int     @default(2)
+  tatibWarnThreshold     Int     @default(80)
+  tatibCriticalThreshold Int     @default(50)
+  sklOpenFrom            String?
+  sklOpenUntil           String?
+  gradesOpenFrom         String?
+  gradesOpenUntil        String?
+  ekskulOpenFrom         String?
+  ekskulOpenUntil        String?
+  globalHolidays         String  @default("[]")
+}
+
+model User {
+  id                 String             @id @default(cuid())
+  username           String             @unique
+  password           String
+  fullName           String
+  email              String?
+  isActive           Boolean            @default(true)
+  mustChangePassword Boolean            @default(true)
+  createdAt          DateTime           @default(now())
+  roles              UserRole[]
+  student            Student?
+  teacher            Teacher?
+  notifications      NotificationItem[]
+  announcementReads  AnnouncementRead[]
+}
+
+model UserRole {
+  id     String @id @default(cuid())
+  userId String
+  role   String // ADMIN, KEPALA_SEKOLAH, KOORDINATOR_EKSKUL, GURU_MAPEL, WALI_KELAS, GURU_WALI, GURU_BK, PELATIH_EKSKUL, PETUGAS_TATIB, SISWA
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, role])
+}
+
+model Teacher {
+  id                  String               @id @default(cuid())
+  userId              String               @unique
+  nip                 String               @unique
+  name                String
+  phone               String?
+  isActive            Boolean              @default(true)
+  user                User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  homeroomClassrooms  Classroom[]          @relation("HomeroomTeacher")
+  menteeStudents      Student[]            @relation("GuruWali")
+  teachingAssignments TeachingAssignment[]
+  extracurriculars    Extracurricular[]
+  counselingSessions  CounselingSession[]
+  dailyJournals       KbmJournal4F[]
+  habitWeeklyNotes    Habit7WeeklyNote[]
+}
+
+model Classroom {
+  id                  String               @id @default(cuid())
+  name                String               @unique
+  gradeLevel          String // "7", "8", "9"
+  academicYear        String               @default("2026/2027")
+  homeroomTeacherId   String?
+  homeroomTeacher     Teacher?             @relation("HomeroomTeacher", fields: [homeroomTeacherId], references: [id])
+  students            Student[]
+  teachingAssignments TeachingAssignment[]
+}
+
+model Student {
+  id                String                      @id @default(cuid())
+  userId            String                      @unique
+  nis               String                      @unique
+  nisn              String                      @unique
+  name              String
+  gender            String                      @default("L")
+  status            String                      @default("AKTIF") // AKTIF, PINDAH, ALUMNI
+  entryDate         String                      @default("2026-07-13")
+  parentName        String
+  parentPhone       String?
+  parentPin         String                      @default("1234")
+  creditPoints      Int                         @default(100)
+  qrToken           String                      @unique
+  homeroomNote      String?
+  classroomId       String?
+  guruWaliId        String?
+  user              User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  classroom         Classroom?                  @relation(fields: [classroomId], references: [id])
+  guruWali          Teacher?                    @relation("GuruWali", fields: [guruWaliId], references: [id])
+  attendances       AttendanceRecord[]
+  earlyLeaves       EarlyLeaveRecord[]
+  habit7Logs        Habit7Log[]
+  habitWeeklyNotes  Habit7WeeklyNote[]
+  scores            StudentScore[]
+  attitudeScores    AttitudeScore[]
+  ekskulMembers     ExtracurricularMember[]
+  ekskulAttendance  ExtracurricularAttendance[]
+  achievementLinks  AchievementStudent[]
+  violations        ViolationRecord[]
+  tatibReferrals    TatibReferral[]
+  counselings       CounselingSession[]
+  graduationSkl     GraduationSkl?
+}
+
+model Subject {
+  id                  String               @id @default(cuid())
+  code                String               @unique
+  name                String
+  kkm                 Int                  @default(75)
+  teachingAssignments TeachingAssignment[]
+}
+
+model TeachingAssignment {
+  id               String             @id @default(cuid())
+  teacherId        String
+  subjectId        String
+  classroomId      String
+  scheduleInfo     String?            @default("Senin JP 1-2, Kamis JP 3-4")
+  useWeightedScore Boolean            @default(false)
+  formativeWeight  Int                @default(50)
+  sumativeWeight   Int                @default(50)
+  teacher          Teacher            @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  subject          Subject            @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  classroom        Classroom          @relation(fields: [classroomId], references: [id], onDelete: Cascade)
+  attendances      AttendanceRecord[]
+  assessmentTopics AssessmentTopic[]
+  attitudeScores   AttitudeScore[]
+
+  @@unique([teacherId, subjectId, classroomId])
+}
+
+model KbmJournal4F {
+  id             String   @id @default(cuid())
+  teacherId      String
+  date           String
+  classesSummary String
+  facts          String
+  feelings       String
+  findings       String
+  future         String
+  kepsekNote     String?
+  createdAt      DateTime @default(now())
+  teacher        Teacher  @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@unique([teacherId, date])
+}
+
+model AttendanceRecord {
+  id                    String              @id @default(cuid())
+  studentId             String
+  date                  String
+  sessionHours          String              @default("JP 1-2")
+  status                String // HADIR, SAKIT, IZIN, ALPA, DISPENSASI_LOMBA
+  type                  String              @default("KBM") // HARIAN, KBM
+  teachingAssignmentId  String?
+  isLateFromGate        Boolean             @default(false)
+  isSubstitute          Boolean             @default(false)
+  substituteTeacherName String?
+  note                  String?
+  validatedByHomeroom   Boolean             @default(false)
+  semester              String              @default("GANJIL")
+  academicYear          String              @default("2026/2027")
+  student               Student             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  teachingAssignment    TeachingAssignment? @relation(fields: [teachingAssignmentId], references: [id], onDelete: SetNull)
+}
+
+model EarlyLeaveRecord {
+  id         String   @id @default(cuid())
+  studentId  String
+  date       String
+  timeLeft   String
+  reason     String
+  recordedBy String
+  createdAt  DateTime @default(now())
+  student    Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model Habit7Log {
+  id              String   @id @default(cuid())
+  studentId       String
+  date            String
+  bangunPagi      Boolean  @default(false)
+  beribadah       Boolean  @default(false)
+  berolahraga     Boolean  @default(false)
+  makanSehat      Boolean  @default(false)
+  gemarBelajar    Boolean  @default(false)
+  bermasyarakat   Boolean  @default(false)
+  tidurCepat      Boolean  @default(false)
+  notes           String?
+  parentVerified  Boolean  @default(false)
+  teacherFeedback String?
+  semester        String   @default("GANJIL")
+  academicYear    String   @default("2026/2027")
+  createdAt       DateTime @default(now())
+  student         Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, date])
+}
+
+model Habit7WeeklyNote {
+  id        String   @id @default(cuid())
+  studentId String
+  teacherId String
+  weekLabel String
+  note      String
+  createdAt DateTime @default(now())
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  teacher   Teacher  @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+}
+
+model AssessmentTopic {
+  id                   String             @id @default(cuid())
+  teachingAssignmentId String
+  title                String
+  category             String             @default("FORMATIF") // FORMATIF, SUMATIF, PRAKTIK, PROYEK
+  maxScore             Int                @default(100)
+  date                 String
+  isPublished          Boolean            @default(false)
+  teachingAssignment   TeachingAssignment @relation(fields: [teachingAssignmentId], references: [id], onDelete: Cascade)
+  scores               StudentScore[]
+}
+
+model StudentScore {
+  id            String          @id @default(cuid())
+  topicId       String
+  studentId     String
+  score         Float
+  initialScore  Float?
+  predicate     String // Sangat Baik, Baik, Cukup, Perlu Bimbingan
+  rubricNote    String?
+  isRemedial    Boolean         @default(false)
+  specialKkm    Int?
+  inclusionNote String?
+  topic         AssessmentTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  student       Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([topicId, studentId])
+}
+
+model AttitudeScore {
+  id                   String             @id @default(cuid())
+  teachingAssignmentId String
+  studentId            String
+  predicate            String             @default("Baik") // Sangat Baik, Baik, Cukup, Perlu Bimbingan
+  note                 String?
+  teachingAssignment   TeachingAssignment @relation(fields: [teachingAssignmentId], references: [id], onDelete: Cascade)
+  student              Student            @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([teachingAssignmentId, studentId])
+}
+
+model Extracurricular {
+  id               String                       @id @default(cuid())
+  name             String                       @unique
+  scheduleDay      String                       @default("Jumat")
+  scheduleTime     String                       @default("14:30 - 16:30")
+  location         String                       @default("Lapangan Sekolah")
+  description      String                       @default("")
+  requirements     String?
+  maxQuota         Int                          @default(40)
+  registrationType String                       @default("LANGSUNG") // LANGSUNG, SELEKSI
+  isMandatory      Boolean                      @default(false)
+  mandatoryGrade   String? // "7"
+  disabledGrades   String                       @default("[]")
+  regOpenFrom      String?
+  regOpenUntil     String?
+  isActive         Boolean                      @default(true)
+  coachId          String?
+  coach            Teacher?                     @relation(fields: [coachId], references: [id])
+  members          ExtracurricularMember[]
+  sessions         ExtracurricularSession[]
+  attendances      ExtracurricularAttendance[]
+  achievements     ExtracurricularAchievement[]
+  infoBoards       ExtracurricularInfoBoard[]
+  dispensations    DispensasiLomba[]
+}
+
+model ExtracurricularMember {
+  id              String          @id @default(cuid())
+  extracurricularId String
+  studentId       String
+  status          String          @default("AKTIF") // AKTIF, WAITING_LIST, SELEKSI, DITOLAK, KELUAR
+  rejectionReason String?
+  removedReason   String?
+  finalPredicate  String? // Sangat Baik, Baik, Cukup
+  joinedAt        String          @default("2026-07-13")
+  createdAt       DateTime        @default(now())
+  extracurricular Extracurricular @relation(fields: [extracurricularId], references: [id], onDelete: Cascade)
+  student         Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([extracurricularId, studentId])
+}
+
+model ExtracurricularSession {
+  id                    String          @id @default(cuid())
+  extracurricularId     String
+  date                  String
+  topic                 String          @default("Latihan Rutin")
+  isAdditional          Boolean         @default(false)
+  isHoliday             Boolean         @default(false)
+  coachPresent          Boolean         @default(true)
+  recordedByCoordinator Boolean         @default(false)
+  extracurricular       Extracurricular @relation(fields: [extracurricularId], references: [id], onDelete: Cascade)
+
+  @@unique([extracurricularId, date])
+}
+
+model ExtracurricularAttendance {
+  id                String          @id @default(cuid())
+  extracurricularId String
+  studentId         String
+  date              String
+  status            String // HADIR, SAKIT, IZIN, ALPA, DISPENSASI_LOMBA
+  note              String?
+  extracurricular   Extracurricular @relation(fields: [extracurricularId], references: [id], onDelete: Cascade)
+  student           Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([extracurricularId, studentId, date])
+}
+
+model ExtracurricularAchievement {
+  id                String               @id @default(cuid())
+  extracurricularId String
+  title             String
+  level             String // Sekolah, Kecamatan, Kota, Provinsi, Nasional
+  rank              String // Juara 1, Juara 2, Harapan 1, dll.
+  date              String
+  approvalStatus    String               @default("PENDING") // PENDING, APPROVED, REJECTED
+  extracurricular   Extracurricular      @relation(fields: [extracurricularId], references: [id], onDelete: Cascade)
+  students          AchievementStudent[]
+}
+
+model AchievementStudent {
+  id            String                     @id @default(cuid())
+  achievementId String
+  studentId     String
+  achievement   ExtracurricularAchievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+  student       Student                    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([achievementId, studentId])
+}
+
+model ExtracurricularInfoBoard {
+  id                String          @id @default(cuid())
+  extracurricularId String
+  title             String
+  content           String
+  createdAt         DateTime        @default(now())
+  extracurricular   Extracurricular @relation(fields: [extracurricularId], references: [id], onDelete: Cascade)
+}
+
+model DispensasiLomba {
+  id                String          @id @default(cuid())
+  extracurricularId String
+  eventName         String
+  startDate         String
+  endDate           String
+  studentIds        String // JSON array of studentIds
+  status            String          @default("PENDING") // PENDING, APPROVED, REJECTED
+  rejectionReason   String?
+  extracurricular   Extracurricular @relation(fields: [extracurricularId], references: [id], onDelete: Cascade)
+}
+
+model ViolationCatalog {
+  id       String @id @default(cuid())
+  type     String // PELANGGARAN, KEBAIKAN
+  title    String
+  points   Int
+  category String // RINGAN, SEDANG, BERAT, PRESTASI
+}
+
+model ViolationRecord {
+  id           String   @id @default(cuid())
+  studentId    String
+  date         String
+  type         String   @default("PELANGGARAN") // PELANGGARAN, KEBAIKAN
+  category     String
+  title        String
+  pointsDelta  Int // negative for violation, positive for good deed
+  reportedBy   String
+  method       String   @default("MANUAL") // QR_SCAN, MANUAL
+  status       String   @default("PROSES") // PROSES, SELESAI
+  followUpNote String?
+  isCancelled  Boolean  @default(false)
+  cancelReason String?
+  cancelledBy  String?
+  createdAt    DateTime @default(now())
+  student      Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model TatibReferral {
+  id           String   @id @default(cuid())
+  studentId    String
+  reportedBy   String
+  description  String
+  status       String   @default("MENUNGGU") // MENUNGGU, DIPROSES
+  createdAt    DateTime @default(now())
+  student      Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model CounselingSession {
+  id             String   @id @default(cuid())
+  studentId      String
+  counselorId    String?
+  date           String
+  scheduledTime  String?
+  room           String?
+  topic          String
+  summary        String
+  followUp       String?
+  requestType    String   @default("RUJUKAN") // RUJUKAN, MANDIRI
+  status         String   @default("SELESAI") // DIAJUKAN, DIJADWALKAN, SELESAI
+  isConfidential Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  student        Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  counselor      Teacher? @relation(fields: [counselorId], references: [id], onDelete: SetNull)
+}
+
+model GraduationSkl {
+  id           String  @id @default(cuid())
+  studentId    String  @unique
+  letterNumber String
+  status       String  @default("LULUS") // LULUS, TIDAK_LULUS
+  releasedDate String
+  student      Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model Announcement {
+  id             String             @id @default(cuid())
+  title          String
+  content        String
+  category       String             @default("UMUM") // UMUM, KELULUSAN, AKADEMIK
+  targetAudience String             @default("SEMUA") // SEMUA, GURU, KELAS_7, KELAS_8, KELAS_9, atau nama kelas
+  authorName     String
+  createdAt      DateTime           @default(now())
+  reads          AnnouncementRead[]
+}
+
+model AnnouncementRead {
+  id             String       @id @default(cuid())
+  announcementId String
+  userId         String
+  readAt         DateTime     @default(now())
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, userId])
+}
+
+model NotificationItem {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}

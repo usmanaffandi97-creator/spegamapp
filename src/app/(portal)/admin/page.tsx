@@ -1,0 +1,1175 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  Settings,
+  Users,
+  BookOpen,
+  Megaphone,
+  QrCode,
+  Printer,
+  Download,
+  Upload,
+  RefreshCw,
+  Trash2,
+  ArrowUpCircle,
+} from "lucide-react";
+import { QrCodeImage } from "@/components/QrCodeImage";
+import { ROLE_LABELS } from "@/lib/constants";
+
+const TEACHER_ROLE_OPTIONS = [
+  "GURU_MAPEL",
+  "WALI_KELAS",
+  "GURU_WALI",
+  "GURU_BK",
+  "PELATIH_EKSKUL",
+  "KOORDINATOR_EKSKUL",
+  "PETUGAS_TATIB",
+];
+
+export default function AdminPage() {
+  const [data, setData] = useState<any>(null);
+  const [tab, setTab] = useState<"profil" | "siswa" | "guru" | "mapel" | "pengumuman" | "qr">(
+    "profil"
+  );
+  const [toast, setToast] = useState("");
+  const [settingsForm, setSettingsForm] = useState<any>({});
+  const [studentSearch, setStudentSearch] = useState("");
+  const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
+  const [bulkClassId, setBulkClassId] = useState("");
+  const [csvText, setCsvText] = useState("");
+  const [qrLayout, setQrLayout] = useState<"idcard" | "sticker">("idcard");
+  const [roleEditModal, setRoleEditModal] = useState<any>(null);
+  const [roleDraft, setRoleDraft] = useState<string[]>([]);
+
+  // Forms
+  const [newStudent, setNewStudent] = useState({
+    nis: "",
+    nisn: "",
+    name: "",
+    parentName: "",
+    classroomId: "",
+    entryDate: new Date().toISOString().slice(0, 10),
+  });
+  const [newTeacher, setNewTeacher] = useState({
+    nip: "",
+    name: "",
+    username: "",
+    role: "GURU_MAPEL",
+  });
+  const [newAdmin, setNewAdmin] = useState({ username: "", fullName: "" });
+  const [newSubject, setNewSubject] = useState({ code: "", name: "", kkm: 75 });
+  const [newEkskul, setNewEkskul] = useState({
+    name: "",
+    scheduleDay: "Jumat",
+    scheduleTime: "15:00 - 17:00",
+    location: "Lapangan Sekolah",
+    maxQuota: 30,
+    registrationType: "LANGSUNG",
+    coachId: "",
+  });
+  const [newAnn, setNewAnn] = useState({
+    title: "",
+    content: "",
+    category: "UMUM",
+    targetAudience: "SEMUA",
+  });
+
+  function showToast(t: string) {
+    setToast(t);
+    setTimeout(() => setToast(""), 3500);
+  }
+
+  async function load() {
+    const res = await fetch("/api/admin");
+    if (res.ok) {
+      const json = await res.json();
+      setData(json);
+      if (json.settings) setSettingsForm(json.settings);
+      if (!newStudent.classroomId && json.classrooms?.length > 0) {
+        setNewStudent((p) => ({ ...p, classroomId: json.classrooms[0].id }));
+        setBulkClassId(json.classrooms[0].id);
+      }
+    }
+  }
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  async function postAdmin(payload: any, msg: string) {
+    const res = await fetch("/api/admin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) {
+      showToast(msg);
+      await load();
+    }
+  }
+
+  function handleImageUpload(field: string, file?: File) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      setSettingsForm((p: any) => ({ ...p, [field]: String(reader.result) }));
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function importCsvStudents() {
+    const lines = csvText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const rows = lines.map((line) => {
+      const [nis, nisn, name, classroomName, parentName] = line.split(",").map((s) => s.trim());
+      return { nis, nisn, name, classroomName, parentName };
+    });
+    const res = await fetch("/api/admin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "IMPORT_STUDENTS_BULK", rows }),
+    });
+    const d = await res.json();
+    if (res.ok) {
+      setCsvText("");
+      showToast(`${d.count} siswa berhasil diimpor!`);
+      await load();
+    }
+  }
+
+  if (!data) return <div className="p-8 text-slate-500 text-sm">Memuat Panel Administrator...</div>;
+
+  const filteredStudents = (data.students || []).filter(
+    (s: any) =>
+      s.name.toLowerCase().includes(studentSearch.toLowerCase()) ||
+      s.nis.includes(studentSearch)
+  );
+
+  return (
+    <div className="space-y-6">
+      {toast && (
+        <div className="fixed top-5 right-5 z-50 bg-emerald-600 text-white px-4 py-3 rounded-2xl shadow-lg text-sm font-semibold print:hidden">
+          {toast}
+        </div>
+      )}
+
+      <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-4 print:hidden">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+              <Settings className="h-5 w-5 text-emerald-600" />
+              Panel Administrator Sekolah
+            </h1>
+            <p className="text-xs text-slate-500">
+              Profil Sekolah, Data Induk & Mutasi, Plotting Peran, Ekskul, SKL, & Cetak QR.
+            </p>
+          </div>
+          <a
+            href="/api/admin?backup=1"
+            className="flex items-center gap-1.5 bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-xl w-fit"
+          >
+            <Download className="h-4 w-4" /> Cadangkan Data Sekolah (Backup)
+          </a>
+        </div>
+
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {[
+            { id: "profil", label: "Profil & Pengaturan", icon: Settings },
+            { id: "siswa", label: "Siswa, Impor & Naik Kelas", icon: Users },
+            { id: "guru", label: "Guru & Plotting Wali", icon: Users },
+            { id: "mapel", label: "Mapel & Ekskul", icon: BookOpen },
+            { id: "pengumuman", label: "Pengumuman & SKL", icon: Megaphone },
+            { id: "qr", label: "Cetak QR Siswa", icon: QrCode },
+          ].map((t) => {
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.id}
+                onClick={() => setTab(t.id as any)}
+                className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap ${
+                  tab === t.id ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* TAB 1: PROFIL & PENGATURAN SEKOLAH */}
+      {tab === "profil" && (
+        <div className="grid lg:grid-cols-3 gap-6">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              postAdmin(
+                { action: "UPDATE_SETTINGS", ...settingsForm },
+                "Profil & Pengaturan Sekolah berhasil disimpan!"
+              );
+            }}
+            className="lg:col-span-2 bg-white rounded-3xl border p-6 shadow-sm space-y-4"
+          >
+            <h2 className="font-bold text-base">Profil Sekolah, Kop Surat, & Aturan Sistem</h2>
+            <div className="grid sm:grid-cols-2 gap-3 text-sm">
+              <div>
+                <label className="text-xs font-semibold text-slate-600">Nama Sekolah (SMP/MTs)</label>
+                <input
+                  value={settingsForm.schoolName || ""}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, schoolName: e.target.value })}
+                  className="w-full border rounded-xl px-3 py-2 mt-1"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600">NPSN</label>
+                <input
+                  value={settingsForm.npsn || ""}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, npsn: e.target.value })}
+                  className="w-full border rounded-xl px-3 py-2 mt-1"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="text-xs font-semibold text-slate-600">Alamat Sekolah</label>
+                <input
+                  value={settingsForm.address || ""}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, address: e.target.value })}
+                  className="w-full border rounded-xl px-3 py-2 mt-1"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600">Nama Kepala Sekolah</label>
+                <input
+                  value={settingsForm.principalName || ""}
+                  onChange={(e) =>
+                    setSettingsForm({ ...settingsForm, principalName: e.target.value })
+                  }
+                  className="w-full border rounded-xl px-3 py-2 mt-1"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600">NIP Kepala Sekolah</label>
+                <input
+                  value={settingsForm.principalNip || ""}
+                  onChange={(e) =>
+                    setSettingsForm({ ...settingsForm, principalNip: e.target.value })
+                  }
+                  className="w-full border rounded-xl px-3 py-2 mt-1"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600">Tahun Ajaran</label>
+                <input
+                  value={settingsForm.academicYear || ""}
+                  onChange={(e) =>
+                    setSettingsForm({ ...settingsForm, academicYear: e.target.value })
+                  }
+                  className="w-full border rounded-xl px-3 py-2 mt-1"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600">Semester Aktif</label>
+                <select
+                  value={settingsForm.semester || "GANJIL"}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, semester: e.target.value })}
+                  className="w-full border rounded-xl px-3 py-2 mt-1"
+                >
+                  <option value="GANJIL">GANJIL</option>
+                  <option value="GENAP">GENAP</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600">Maks. Ekskul Pilihan</label>
+                <input
+                  type="number"
+                  value={settingsForm.maxEkskulChoice || 2}
+                  onChange={(e) =>
+                    setSettingsForm({ ...settingsForm, maxEkskulChoice: Number(e.target.value) })
+                  }
+                  className="w-full border rounded-xl px-3 py-2 mt-1"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600">Batas Kritis Poin Tatib</label>
+                <input
+                  type="number"
+                  value={settingsForm.tatibCriticalThreshold || 50}
+                  onChange={(e) =>
+                    setSettingsForm({
+                      ...settingsForm,
+                      tatibCriticalThreshold: Number(e.target.value),
+                    })
+                  }
+                  className="w-full border rounded-xl px-3 py-2 mt-1"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600">Periode SKL Buka</label>
+                <input
+                  type="datetime-local"
+                  value={settingsForm.sklOpenFrom || ""}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, sklOpenFrom: e.target.value })}
+                  className="w-full border rounded-xl px-3 py-2 mt-1"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600">Periode SKL Tutup</label>
+                <input
+                  type="datetime-local"
+                  value={settingsForm.sklOpenUntil || ""}
+                  onChange={(e) =>
+                    setSettingsForm({ ...settingsForm, sklOpenUntil: e.target.value })
+                  }
+                  className="w-full border rounded-xl px-3 py-2 mt-1"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600">
+                  Periode Nilai Akhir Mapel Buka
+                </label>
+                <input
+                  type="datetime-local"
+                  value={settingsForm.gradesOpenFrom || ""}
+                  onChange={(e) =>
+                    setSettingsForm({ ...settingsForm, gradesOpenFrom: e.target.value })
+                  }
+                  className="w-full border rounded-xl px-3 py-2 mt-1"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600">
+                  Periode Nilai Akhir Mapel Tutup
+                </label>
+                <input
+                  type="datetime-local"
+                  value={settingsForm.gradesOpenUntil || ""}
+                  onChange={(e) =>
+                    setSettingsForm({ ...settingsForm, gradesOpenUntil: e.target.value })
+                  }
+                  className="w-full border rounded-xl px-3 py-2 mt-1"
+                />
+              </div>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-3 pt-2 text-xs">
+              {[
+                { key: "pemkotLogoDataUrl", label: "Logo Pemkot (Kiri)" },
+                { key: "schoolLogoDataUrl", label: "Logo Sekolah (Kanan)" },
+                { key: "principalSignDataUrl", label: "Tanda Tangan Kepsek (PNG)" },
+                { key: "schoolStampDataUrl", label: "Stempel Sekolah (PNG)" },
+              ].map((img) => (
+                <div key={img.key} className="p-3 rounded-2xl bg-slate-50 border flex items-center gap-3">
+                  {settingsForm[img.key] ? (
+                    <img
+                      src={settingsForm[img.key]}
+                      alt={img.label}
+                      className="h-12 w-12 object-contain rounded-lg bg-white border p-1 shrink-0"
+                    />
+                  ) : (
+                    <div className="h-12 w-12 rounded-lg bg-white border flex items-center justify-center text-[10px] text-slate-400 shrink-0">
+                      Kosong
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <label className="font-bold block mb-1">{img.label}</label>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="w-full"
+                      onChange={(e) => handleImageUpload(img.key, e.target.files?.[0])}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <button
+              type="submit"
+              className="bg-emerald-600 text-white font-bold px-6 py-2.5 rounded-xl text-sm"
+            >
+              Simpan Profil & Pengaturan
+            </button>
+          </form>
+
+          {/* Multi-Akun Admin (Operator & TU) */}
+          <div className="bg-white rounded-3xl border p-6 shadow-sm space-y-4">
+            <h2 className="font-bold text-base">Akun Administrator & Staf TU</h2>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await postAdmin(
+                  { action: "CREATE_ADMIN_ACCOUNT", ...newAdmin },
+                  "Akun Admin/TU ditambahkan (Password: 123456)."
+                );
+                setNewAdmin({ username: "", fullName: "" });
+              }}
+              className="space-y-2.5"
+            >
+              <input
+                required
+                placeholder="Username Admin/TU"
+                value={newAdmin.username}
+                onChange={(e) => setNewAdmin({ ...newAdmin, username: e.target.value })}
+                className="w-full border rounded-xl px-3 py-2 text-sm"
+              />
+              <input
+                required
+                placeholder="Nama Lengkap"
+                value={newAdmin.fullName}
+                onChange={(e) => setNewAdmin({ ...newAdmin, fullName: e.target.value })}
+                className="w-full border rounded-xl px-3 py-2 text-sm"
+              />
+              <button type="submit" className="w-full bg-slate-900 text-white py-2 rounded-xl text-xs font-bold">
+                Tambah Akun Admin/TU
+              </button>
+            </form>
+            <div className="space-y-2">
+              {(data.adminUsers || []).map((a: any) => (
+                <div key={a.id} className="p-2.5 rounded-xl bg-slate-50 border text-xs">
+                  <p className="font-bold">{a.fullName}</p>
+                  <p className="text-slate-500">Username: {a.username}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: DATA SISWA, IMPOR GOOGLE SHEETS/CSV, & NAIK KELAS */}
+      {tab === "siswa" && (
+        <div className="space-y-6">
+          <div className="grid lg:grid-cols-3 gap-6">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await postAdmin(
+                  { action: "CREATE_STUDENT", ...newStudent },
+                  "Siswa baru ditambahkan (Sandi: 123456, PIN: 1234)."
+                );
+                setNewStudent({ ...newStudent, nis: "", nisn: "", name: "", parentName: "" });
+              }}
+              className="bg-white rounded-3xl border p-6 shadow-sm space-y-2.5"
+            >
+              <h2 className="font-bold text-base">Tambah Siswa Baru</h2>
+              <input
+                required
+                placeholder="NIS"
+                value={newStudent.nis}
+                onChange={(e) => setNewStudent({ ...newStudent, nis: e.target.value })}
+                className="w-full border rounded-xl px-3 py-2 text-sm"
+              />
+              <input
+                required
+                placeholder="NISN"
+                value={newStudent.nisn}
+                onChange={(e) => setNewStudent({ ...newStudent, nisn: e.target.value })}
+                className="w-full border rounded-xl px-3 py-2 text-sm"
+              />
+              <input
+                required
+                placeholder="Nama Lengkap"
+                value={newStudent.name}
+                onChange={(e) => setNewStudent({ ...newStudent, name: e.target.value })}
+                className="w-full border rounded-xl px-3 py-2 text-sm"
+              />
+              <input
+                placeholder="Nama Orang Tua"
+                value={newStudent.parentName}
+                onChange={(e) => setNewStudent({ ...newStudent, parentName: e.target.value })}
+                className="w-full border rounded-xl px-3 py-2 text-sm"
+              />
+              <input
+                type="date"
+                value={newStudent.entryDate}
+                onChange={(e) => setNewStudent({ ...newStudent, entryDate: e.target.value })}
+                className="w-full border rounded-xl px-3 py-2 text-sm"
+              />
+              <select
+                value={newStudent.classroomId}
+                onChange={(e) => setNewStudent({ ...newStudent, classroomId: e.target.value })}
+                className="w-full border rounded-xl px-3 py-2 text-sm"
+              >
+                {data.classrooms.map((c: any) => (
+                  <option key={c.id} value={c.id}>
+                    Kelas {c.name}
+                  </option>
+                ))}
+              </select>
+              <button type="submit" className="w-full bg-emerald-600 text-white py-2.5 rounded-xl text-sm font-bold">
+                Simpan Siswa
+              </button>
+            </form>
+
+            {/* Impor CSV / Google Sheets & Naik Kelas Massal */}
+            <div className="lg:col-span-2 space-y-4">
+              <div className="bg-white rounded-3xl border p-6 shadow-sm space-y-3">
+                <h2 className="font-bold text-base flex items-center gap-2">
+                  <Upload className="h-4 w-4 text-emerald-600" /> Impor Massal dari Google Sheets / CSV
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Format per baris: <code>NIS,NISN,Nama Siswa,Nama Kelas,Nama Orang Tua</code>
+                </p>
+                <textarea
+                  rows={3}
+                  value={csvText}
+                  onChange={(e) => setCsvText(e.target.value)}
+                  placeholder="26010,01199910,Dina Mariana,7A,Ibu Sari"
+                  className="w-full border rounded-xl px-3 py-2 text-xs font-mono"
+                />
+                <button
+                  onClick={importCsvStudents}
+                  className="bg-slate-900 text-white text-xs font-bold px-4 py-2 rounded-xl"
+                >
+                  Impor Sekarang
+                </button>
+              </div>
+
+              <div className="bg-amber-50 border border-amber-200 rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-bold text-sm text-amber-950">
+                    Naik Kelas Massal (7→8→9 & Lulusan ke Alumni)
+                  </h3>
+                  <p className="text-xs text-amber-800">
+                    Centang siswa pada tabel di bawah jika ada yang tinggal kelas (dikecualikan).
+                  </p>
+                </div>
+                <button
+                  onClick={() => {
+                    if (!confirm("Yakin jalankan Naik Kelas Massal untuk seluruh siswa aktif?")) return;
+                    postAdmin(
+                      { action: "PROMOTE_CLASSES", excludedStudentIds: selectedStudentIds },
+                      "Proses Naik Kelas Massal selesai!"
+                    );
+                  }}
+                  className="flex items-center gap-1.5 bg-amber-600 text-white text-xs font-bold px-4 py-2.5 rounded-xl shrink-0"
+                >
+                  <ArrowUpCircle className="h-4 w-4" /> Jalankan Naik Kelas
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Tabel Siswa */}
+          <div className="bg-white rounded-3xl border p-6 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <input
+                value={studentSearch}
+                onChange={(e) => setStudentSearch(e.target.value)}
+                placeholder="Cari Nama / NIS siswa..."
+                className="border rounded-xl px-3.5 py-2 text-sm w-64"
+              />
+              <div className="flex items-center gap-2">
+                <select
+                  value={bulkClassId}
+                  onChange={(e) => setBulkClassId(e.target.value)}
+                  className="border rounded-xl px-3 py-2 text-xs"
+                >
+                  {data.classrooms.map((c: any) => (
+                    <option key={c.id} value={c.id}>
+                      Masukkan ke Kelas {c.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  disabled={selectedStudentIds.length === 0}
+                  onClick={() =>
+                    postAdmin(
+                      {
+                        action: "BULK_ASSIGN_CLASS",
+                        studentIds: selectedStudentIds,
+                        classroomId: bulkClassId,
+                      },
+                      "Pembagian kelas massal berhasil!"
+                    )
+                  }
+                  className="bg-slate-900 text-white text-xs font-bold px-3.5 py-2 rounded-xl disabled:opacity-40"
+                >
+                  Terapkan ke {selectedStudentIds.length} Siswa
+                </button>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm border-collapse">
+                <thead>
+                  <tr className="bg-slate-100 text-left">
+                    <th className="p-2.5 border">Pilih</th>
+                    <th className="p-2.5 border">NIS</th>
+                    <th className="p-2.5 border">Nama</th>
+                    <th className="p-2.5 border">Kelas</th>
+                    <th className="p-2.5 border">Status</th>
+                    <th className="p-2.5 border">Aksi Cepat</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredStudents.map((s: any, idx: number) => (
+                    <tr key={s.id} className={idx % 2 === 1 ? "bg-slate-50" : "bg-white"}>
+                      <td className="p-2.5 border text-center">
+                        <input
+                          type="checkbox"
+                          checked={selectedStudentIds.includes(s.id)}
+                          onChange={(e) =>
+                            setSelectedStudentIds((p) =>
+                              e.target.checked ? [...p, s.id] : p.filter((x) => x !== s.id)
+                            )
+                          }
+                        />
+                      </td>
+                      <td className="p-2.5 border text-xs">{s.nis}</td>
+                      <td className="p-2.5 border font-semibold">{s.name}</td>
+                      <td className="p-2.5 border">{s.classroom?.name || "-"}</td>
+                      <td className="p-2.5 border">
+                        <select
+                          value={s.status}
+                          onChange={(e) =>
+                            postAdmin(
+                              {
+                                action: "UPDATE_STUDENT_STATUS",
+                                studentId: s.id,
+                                status: e.target.value,
+                              },
+                              `Status ${s.name} diubah.`
+                            )
+                          }
+                          className="border rounded-lg px-2 py-1 text-xs"
+                        >
+                          <option value="AKTIF">AKTIF</option>
+                          <option value="PINDAH">PINDAH (Mutasi)</option>
+                          <option value="ALUMNI">ALUMNI</option>
+                        </select>
+                      </td>
+                      <td className="p-2.5 border flex flex-wrap gap-1.5">
+                        <button
+                          onClick={() =>
+                            postAdmin(
+                              { action: "RESET_STUDENT_QR", studentId: s.id },
+                              `QR Baru dibuat untuk ${s.name}!`
+                            )
+                          }
+                          className="text-xs bg-amber-50 border border-amber-200 text-amber-800 px-2.5 py-1 rounded-lg font-semibold"
+                        >
+                          Buat Ulang QR
+                        </button>
+                        <button
+                          onClick={() =>
+                            postAdmin(
+                              {
+                                action: "RESET_PASSWORD_PIN",
+                                userId: s.userId,
+                                studentId: s.id,
+                              },
+                              `Sandi & PIN ${s.name} direset!`
+                            )
+                          }
+                          className="text-xs bg-slate-100 border px-2.5 py-1 rounded-lg font-semibold"
+                        >
+                          Reset Sandi/PIN
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: DATA GURU & PLOTTING */}
+      {tab === "guru" && (
+        <div className="space-y-6">
+          <div className="grid lg:grid-cols-3 gap-6">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await postAdmin(
+                  { action: "CREATE_TEACHER", ...newTeacher, roles: [newTeacher.role] },
+                  "Guru baru ditambahkan!"
+                );
+                setNewTeacher({ nip: "", name: "", username: "", role: "GURU_MAPEL" });
+              }}
+              className="bg-white rounded-3xl border p-6 shadow-sm space-y-3"
+            >
+              <h2 className="font-bold text-base">Tambah Guru / Pelatih</h2>
+              <input
+                required
+                placeholder="NIP"
+                value={newTeacher.nip}
+                onChange={(e) => setNewTeacher({ ...newTeacher, nip: e.target.value })}
+                className="w-full border rounded-xl px-3 py-2 text-sm"
+              />
+              <input
+                required
+                placeholder="Nama & Gelar"
+                value={newTeacher.name}
+                onChange={(e) => setNewTeacher({ ...newTeacher, name: e.target.value })}
+                className="w-full border rounded-xl px-3 py-2 text-sm"
+              />
+              <input
+                required
+                placeholder="Username Login"
+                value={newTeacher.username}
+                onChange={(e) => setNewTeacher({ ...newTeacher, username: e.target.value })}
+                className="w-full border rounded-xl px-3 py-2 text-sm"
+              />
+              <select
+                value={newTeacher.role}
+                onChange={(e) => setNewTeacher({ ...newTeacher, role: e.target.value })}
+                className="w-full border rounded-xl px-3 py-2 text-sm"
+              >
+                {TEACHER_ROLE_OPTIONS.map((r) => (
+                  <option key={r} value={r}>
+                    {ROLE_LABELS[r]}
+                  </option>
+                ))}
+              </select>
+              <button type="submit" className="w-full bg-emerald-600 text-white py-2.5 rounded-xl text-sm font-bold">
+                Simpan Guru
+              </button>
+            </form>
+
+            <div className="lg:col-span-2 bg-white rounded-3xl border p-6 shadow-sm space-y-3">
+              <h2 className="font-bold text-base">Daftar Guru & Pengaturan Peran</h2>
+              {data.teachers.map((t: any) => (
+                <div
+                  key={t.id}
+                  className="p-3.5 rounded-2xl bg-slate-50 border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm"
+                >
+                  <div>
+                    <p className="font-bold">
+                      {t.name}{" "}
+                      {!t.isActive && (
+                        <span className="text-xs text-rose-600">(Nonaktif)</span>
+                      )}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      Peran: {t.user?.roles?.map((r: any) => r.role).join(", ")}
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => {
+                        setRoleEditModal(t);
+                        setRoleDraft(t.user?.roles?.map((r: any) => r.role) || []);
+                      }}
+                      className="text-xs bg-white border px-3 py-1.5 rounded-xl font-semibold flex items-center gap-1"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" /> Ubah Peran
+                    </button>
+                    <button
+                      onClick={() =>
+                        postAdmin(
+                          {
+                            action: "TOGGLE_TEACHER_ACTIVE",
+                            teacherId: t.id,
+                            userId: t.userId,
+                            isActive: !t.isActive,
+                          },
+                          `Status guru ${t.name} diperbarui.`
+                        )
+                      }
+                      className="text-xs bg-slate-900 text-white px-3 py-1.5 rounded-xl font-semibold"
+                    >
+                      {t.isActive ? "Nonaktifkan" : "Aktifkan"}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid lg:grid-cols-2 gap-6">
+            <div className="bg-white rounded-3xl border p-6 shadow-sm space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-bold text-base">Plotting Wali Kelas</h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const name = prompt("Nama kelas baru (contoh: 7B, 8B, 9B):");
+                    if (!name) return;
+                    const gradeLevel = name.trim().charAt(0);
+                    postAdmin(
+                      { action: "CREATE_CLASSROOM", name: name.trim(), gradeLevel },
+                      `Kelas ${name.trim()} berhasil ditambahkan!`
+                    );
+                  }}
+                  className="text-xs bg-slate-900 text-white px-3 py-1.5 rounded-xl font-bold"
+                >
+                  + Tambah Kelas
+                </button>
+              </div>
+              {data.classrooms.map((c: any) => (
+                <div key={c.id} className="flex justify-between items-center p-3 rounded-2xl bg-slate-50 border">
+                  <span className="font-bold text-sm">Kelas {c.name}</span>
+                  <select
+                    value={c.homeroomTeacherId || ""}
+                    onChange={(e) =>
+                      postAdmin(
+                        { action: "PLOT_WALI_KELAS", classroomId: c.id, teacherId: e.target.value },
+                        `Wali kelas ${c.name} diperbarui.`
+                      )
+                    }
+                    className="border rounded-xl px-2.5 py-1.5 text-xs bg-white"
+                  >
+                    <option value="">-- Pilih --</option>
+                    {data.teachers.map((t: any) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ))}
+            </div>
+
+            <div className="bg-white rounded-3xl border p-6 shadow-sm space-y-3 max-h-96 overflow-y-auto">
+              <h2 className="font-bold text-base">Plotting Guru Wali (Lintas Kelas)</h2>
+              {data.students.map((s: any) => (
+                <div key={s.id} className="flex justify-between items-center p-3 rounded-2xl bg-slate-50 border">
+                  <span className="text-sm font-semibold">{s.name} ({s.classroom?.name || "-"})</span>
+                  <select
+                    value={s.guruWaliId || ""}
+                    onChange={(e) =>
+                      postAdmin(
+                        { action: "PLOT_GURU_WALI", studentId: s.id, teacherId: e.target.value },
+                        `Guru wali ${s.name} diperbarui.`
+                      )
+                    }
+                    className="border rounded-xl px-2.5 py-1.5 text-xs bg-white"
+                  >
+                    <option value="">-- Pilih --</option>
+                    {data.teachers.map((t: any) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: MAPEL & EKSKUL */}
+      {tab === "mapel" && (
+        <div className="grid lg:grid-cols-2 gap-6">
+          <div className="bg-white rounded-3xl border p-6 shadow-sm space-y-4">
+            <h2 className="font-bold text-base">Mata Pelajaran & KKM</h2>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await postAdmin({ action: "CREATE_SUBJECT", ...newSubject }, "Mapel ditambahkan!");
+                setNewSubject({ code: "", name: "", kkm: 75 });
+              }}
+              className="flex gap-2"
+            >
+              <input
+                required
+                placeholder="Kode"
+                value={newSubject.code}
+                onChange={(e) => setNewSubject({ ...newSubject, code: e.target.value })}
+                className="w-20 border rounded-xl px-2.5 py-2 text-xs"
+              />
+              <input
+                required
+                placeholder="Nama Mapel"
+                value={newSubject.name}
+                onChange={(e) => setNewSubject({ ...newSubject, name: e.target.value })}
+                className="flex-1 border rounded-xl px-3 py-2 text-xs"
+              />
+              <input
+                type="number"
+                value={newSubject.kkm}
+                onChange={(e) => setNewSubject({ ...newSubject, kkm: Number(e.target.value) })}
+                className="w-16 border rounded-xl px-2 py-2 text-xs"
+              />
+              <button type="submit" className="bg-emerald-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold">
+                Tambah
+              </button>
+            </form>
+            <div className="space-y-2">
+              {data.subjects.map((sub: any) => (
+                <div key={sub.id} className="p-3 rounded-2xl bg-slate-50 border flex justify-between text-sm">
+                  <span>
+                    <b>{sub.name}</b> ({sub.code}) — KKM {sub.kkm}
+                  </span>
+                  <button
+                    onClick={() =>
+                      postAdmin({ action: "DELETE_SUBJECT", subjectId: sub.id }, "Mapel dihapus.")
+                    }
+                    className="text-rose-600"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-white rounded-3xl border p-6 shadow-sm space-y-4">
+            <h2 className="font-bold text-base">Kelola Ekstrakurikuler</h2>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await postAdmin({ action: "CREATE_EKSKUL", ...newEkskul }, "Ekskul baru dibuat!");
+                setNewEkskul({ ...newEkskul, name: "" });
+              }}
+              className="grid grid-cols-2 gap-2 text-xs"
+            >
+              <input
+                required
+                placeholder="Nama Ekskul"
+                value={newEkskul.name}
+                onChange={(e) => setNewEkskul({ ...newEkskul, name: e.target.value })}
+                className="border rounded-xl px-3 py-2"
+              />
+              <input
+                placeholder="Hari (cth: Jumat)"
+                value={newEkskul.scheduleDay}
+                onChange={(e) => setNewEkskul({ ...newEkskul, scheduleDay: e.target.value })}
+                className="border rounded-xl px-3 py-2"
+              />
+              <input
+                type="number"
+                placeholder="Kuota"
+                value={newEkskul.maxQuota}
+                onChange={(e) => setNewEkskul({ ...newEkskul, maxQuota: Number(e.target.value) })}
+                className="border rounded-xl px-3 py-2"
+              />
+              <select
+                value={newEkskul.registrationType}
+                onChange={(e) => setNewEkskul({ ...newEkskul, registrationType: e.target.value })}
+                className="border rounded-xl px-3 py-2"
+              >
+                <option value="LANGSUNG">Langsung Aktif</option>
+                <option value="SELEKSI">Perlu Seleksi Pelatih</option>
+              </select>
+              <button type="submit" className="col-span-2 bg-slate-900 text-white py-2 rounded-xl font-bold">
+                Tambah Ekskul
+              </button>
+            </form>
+            <div className="space-y-2">
+              {data.ekskuls.map((ex: any) => (
+                <div key={ex.id} className="p-3 rounded-2xl bg-slate-50 border flex justify-between text-xs">
+                  <div>
+                    <p className="font-bold text-sm">{ex.name}</p>
+                    <p className="text-slate-500">
+                      {ex.members.length}/{ex.maxQuota} peserta • {ex.registrationType}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() =>
+                      postAdmin(
+                        { action: "UPDATE_EKSKUL", id: ex.id, maxQuota: ex.maxQuota + 5 },
+                        `Kuota ${ex.name} ditambah +5.`
+                      )
+                    }
+                    className="bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-lg font-bold h-fit"
+                  >
+                    +5 Kuota
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: PENGUMUMAN & SKL */}
+      {tab === "pengumuman" && (
+        <div className="grid lg:grid-cols-2 gap-6">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              await postAdmin(
+                { action: "CREATE_ANNOUNCEMENT", ...newAnn },
+                "Pengumuman diterbitkan!"
+              );
+              setNewAnn({ title: "", content: "", category: "UMUM", targetAudience: "SEMUA" });
+            }}
+            className="bg-white rounded-3xl border p-6 shadow-sm space-y-3"
+          >
+            <h2 className="font-bold text-base">Buat Pengumuman Bertarget</h2>
+            <input
+              required
+              placeholder="Judul Pengumuman"
+              value={newAnn.title}
+              onChange={(e) => setNewAnn({ ...newAnn, title: e.target.value })}
+              className="w-full border rounded-xl px-3 py-2 text-sm"
+            />
+            <select
+              value={newAnn.targetAudience}
+              onChange={(e) => setNewAnn({ ...newAnn, targetAudience: e.target.value })}
+              className="w-full border rounded-xl px-3 py-2 text-sm"
+            >
+              <option value="SEMUA">Semua Pengguna</option>
+              <option value="GURU">Khusus Guru</option>
+              <option value="KELAS_7">Khusus Kelas 7</option>
+              <option value="KELAS_8">Khusus Kelas 8</option>
+              <option value="KELAS_9">Khusus Kelas 9</option>
+            </select>
+            <textarea
+              required
+              rows={3}
+              placeholder="Isi pengumuman..."
+              value={newAnn.content}
+              onChange={(e) => setNewAnn({ ...newAnn, content: e.target.value })}
+              className="w-full border rounded-xl px-3 py-2 text-sm"
+            />
+            <button type="submit" className="bg-emerald-600 text-white font-bold px-5 py-2 rounded-xl text-sm">
+              Terbitkan
+            </button>
+          </form>
+
+          <div className="bg-white rounded-3xl border p-6 shadow-sm space-y-3">
+            <h2 className="font-bold text-base">Rilis Status SKL Kelas 9 (LULUS / TIDAK LULUS)</h2>
+            {data.students
+              .filter((s: any) => s.classroom?.gradeLevel === "9")
+              .map((s: any) => (
+                <div key={s.id} className="p-3 rounded-2xl bg-slate-50 border flex justify-between items-center text-xs">
+                  <span className="font-bold">{s.name} ({s.nis})</span>
+                  <div className="flex gap-1.5">
+                    <button
+                      onClick={() =>
+                        postAdmin(
+                          { action: "RELEASE_SKL", studentId: s.id, status: "LULUS" },
+                          `SKL ${s.name}: LULUS`
+                        )
+                      }
+                      className="bg-emerald-600 text-white px-2.5 py-1 rounded-lg font-bold"
+                    >
+                      Set LULUS
+                    </button>
+                    <button
+                      onClick={() =>
+                        postAdmin(
+                          { action: "RELEASE_SKL", studentId: s.id, status: "TIDAK_LULUS" },
+                          `SKL ${s.name}: TIDAK LULUS`
+                        )
+                      }
+                      className="bg-rose-600 text-white px-2.5 py-1 rounded-lg font-bold"
+                    >
+                      Tidak Lulus
+                    </button>
+                  </div>
+                </div>
+              ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 6: CETAK QR 2 OPSI A4 */}
+      {tab === "qr" && (
+        <div className="bg-white rounded-3xl border p-6 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+            <div className="flex gap-2">
+              <button
+                onClick={() => setQrLayout("idcard")}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold ${
+                  qrLayout === "idcard" ? "bg-emerald-600 text-white" : "bg-slate-100"
+                }`}
+              >
+                Opsi 1: ID Card (8 Kartu / A4)
+              </button>
+              <button
+                onClick={() => setQrLayout("sticker")}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold ${
+                  qrLayout === "sticker" ? "bg-emerald-600 text-white" : "bg-slate-100"
+                }`}
+              >
+                Opsi 2: Stiker QR Kecil (16 / A4)
+              </button>
+            </div>
+            <button
+              onClick={() => window.print()}
+              className="flex items-center gap-1.5 bg-slate-900 text-white px-4 py-2 rounded-xl text-xs font-bold"
+            >
+              <Printer className="h-4 w-4" /> Cetak Kertas A4
+            </button>
+          </div>
+
+          <div
+            className={
+              qrLayout === "idcard"
+                ? "grid grid-cols-2 gap-4"
+                : "grid grid-cols-4 gap-3"
+            }
+          >
+            {data.students.map((s: any) => (
+              <div
+                key={s.id}
+                className={`border-2 border-dashed border-slate-300 rounded-2xl p-3 flex items-center gap-3 bg-white ${
+                  qrLayout === "sticker" ? "flex-col text-center" : ""
+                }`}
+              >
+                <QrCodeImage value={s.qrToken} size={qrLayout === "idcard" ? 88 : 76} alt={s.name} />
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold text-emerald-700 uppercase">
+                    {data.settings?.schoolName}
+                  </p>
+                  <p className="font-bold text-xs truncate">{s.name}</p>
+                  <p className="text-[11px] text-slate-500">
+                    {s.nis} • {s.classroom?.name || "-"}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL UBAH PERAN GURU */}
+      {roleEditModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-sm w-full p-6 space-y-4">
+            <h3 className="font-bold text-base">Ubah Peran — {roleEditModal.name}</h3>
+            <div className="space-y-2">
+              {TEACHER_ROLE_OPTIONS.map((r) => (
+                <label key={r} className="flex items-center gap-2 text-sm cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={roleDraft.includes(r)}
+                    onChange={(e) =>
+                      setRoleDraft((p) =>
+                        e.target.checked ? [...p, r] : p.filter((x) => x !== r)
+                      )
+                    }
+                  />
+                  <span>{ROLE_LABELS[r]}</span>
+                </label>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setRoleEditModal(null)}
+                className="flex-1 bg-slate-100 py-2 rounded-xl text-sm font-semibold"
+              >
+                Batal
+              </button>
+              <button
+                onClick={async () => {
+                  await postAdmin(
+                    {
+                      action: "UPDATE_TEACHER_ROLES",
+                      userId: roleEditModal.userId,
+                      roles: roleDraft,
+                    },
+                    "Peran guru diperbarui!"
+                  );
+                  setRoleEditModal(null);
+                }}
+                className="flex-1 bg-emerald-600 text-white py-2 rounded-xl text-sm font-semibold"
+              >
+                Simpan Peran
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

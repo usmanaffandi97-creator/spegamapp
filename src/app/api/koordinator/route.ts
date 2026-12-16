@@ -1,0 +1,350 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getSession } from "@/lib/auth";
+import { daysAgoWib, todayWib } from "@/lib/date";
+
+function parseTimeRange(str: string): [number, number] | null {
+  const matches = str.match(/(\d{1,2})[:.](\d{2})/g);
+  if (!matches || matches.length < 2) return null;
+  const toMin = (s: string) => {
+    const [h, m] = s.replace(".", ":").split(":").map(Number);
+    return h * 60 + m;
+  };
+  return [toMin(matches[0]), toMin(matches[1])];
+}
+
+function timesOverlap(a: string, b: string): boolean {
+  const ra = parseTimeRange(a);
+  const rb = parseTimeRange(b);
+  if (!ra || !rb) {
+    return a.trim().toLowerCase() === b.trim().toLowerCase();
+  }
+  return ra[0] < rb[1] && rb[0] < ra[1];
+}
+
+export async function GET() {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ error: "Belum login" }, { status: 401 });
+
+  const [settings, ekskuls, students, achievements, dispensations] = await Promise.all([
+    prisma.schoolSettings.findUnique({ where: { id: "default" } }),
+    prisma.extracurricular.findMany({
+      where: { isActive: true },
+      orderBy: { name: "asc" },
+      include: {
+        coach: true,
+        members: {
+          where: { status: { in: ["AKTIF", "WAITING_LIST", "SELEKSI"] } },
+          include: { student: { include: { classroom: { include: { homeroomTeacher: true } } } } },
+        },
+        sessions: { where: { isHoliday: false }, orderBy: { date: "desc" } },
+        attendances: { orderBy: { date: "desc" } },
+      },
+    }),
+    prisma.student.findMany({
+      where: { status: "AKTIF" },
+      orderBy: { name: "asc" },
+      include: {
+        classroom: { include: { homeroomTeacher: true } },
+        ekskulMembers: {
+          where: { status: "AKTIF" },
+          include: { extracurricular: true },
+        },
+      },
+    }),
+    prisma.extracurricularAchievement.findMany({
+      orderBy: { date: "desc" },
+      include: {
+        extracurricular: true,
+        students: { include: { student: { select: { name: true } } } },
+      },
+    }),
+    prisma.dispensasiLomba.findMany({
+      orderBy: { startDate: "desc" },
+      include: { extracurricular: true },
+    }),
+  ]);
+
+  const studentsWithoutElective = students.filter(
+    (s) => s.ekskulMembers.filter((m) => !m.extracurricular.isMandatory).length === 0
+  );
+
+  const studentById = new Map(students.map((s) => [s.id, s]));
+
+  // Enrich dispensations with participant list
+  const enrichedDispensations = dispensations.map((d) => {
+    let ids: string[] = [];
+    try {
+      ids = JSON.parse(d.studentIds || "[]");
+    } catch {
+      ids = [];
+    }
+    const participants = ids.map((id) => {
+      const st = studentById.get(id);
+      return {
+        id,
+        name: st?.name || "Siswa",
+        nis: st?.nis || "-",
+        classroomName: st?.classroom?.name || "-",
+      };
+    });
+    return { ...d, participants };
+  });
+
+  // Week start (last 7 days window in WIB)
+  const weekAgo = daysAgoWib(7);
+
+  const ekskulMissingWeeklyAttendance = ekskuls
+    .filter((ex) => !ex.sessions.some((s) => s.date >= weekAgo))
+    .map((ex) => ({
+      id: ex.id,
+      name: ex.name,
+      coachName: ex.coach?.name || "-",
+      scheduleDay: ex.scheduleDay,
+      scheduleTime: ex.scheduleTime,
+      lastSessionDate: ex.sessions[0]?.date || null,
+    }));
+
+  const coachAbsentSessions = ekskuls.flatMap((ex) =>
+    ex.sessions
+      .filter((s) => !s.coachPresent)
+      .slice(0, 3)
+      .map((s) => ({
+        id: s.id,
+        extracurricularId: ex.id,
+        extracurricularName: ex.name,
+        coachName: ex.coach?.name || "-",
+        date: s.date,
+        topic: s.topic,
+        recordedByCoordinator: s.recordedByCoordinator,
+      }))
+  );
+
+  // Frequent Alpa >= 3
+  const frequentAlpaStudents: any[] = [];
+  for (const ex of ekskuls) {
+    const activeMembers = ex.members.filter((m) => m.status === "AKTIF");
+    for (const m of activeMembers) {
+      const alpaCount = ex.attendances.filter(
+        (a) => a.studentId === m.studentId && a.status === "ALPA"
+      ).length;
+      if (alpaCount >= 3) {
+        frequentAlpaStudents.push({
+          memberId: m.id,
+          studentId: m.studentId,
+          studentName: m.student.name,
+          nis: m.student.nis,
+          classroomName: m.student.classroom?.name || "-",
+          homeroomTeacherUserId: m.student.classroom?.homeroomTeacher?.userId || null,
+          extracurricularId: ex.id,
+          extracurricularName: ex.name,
+          alpaCount,
+        });
+      }
+    }
+  }
+
+  // Predicate progress per ekskul
+  const predicateProgress = ekskuls.map((ex) => {
+    const activeMembers = ex.members.filter((m) => m.status === "AKTIF");
+    const filledCount = activeMembers.filter((m) => Boolean(m.finalPredicate)).length;
+    return {
+      id: ex.id,
+      name: ex.name,
+      coachName: ex.coach?.name || "-",
+      activeCount: activeMembers.length,
+      maxQuota: ex.maxQuota,
+      sessionCount: ex.sessions.length,
+      filledCount,
+    };
+  });
+
+  return NextResponse.json({
+    settings,
+    ekskuls,
+    studentsWithoutElective,
+    allStudents: students,
+    achievements,
+    dispensations: enrichedDispensations,
+    ekskulMissingWeeklyAttendance,
+    coachAbsentSessions,
+    frequentAlpaStudents,
+    predicateProgress,
+  });
+}
+
+export async function POST(req: Request) {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ error: "Belum login" }, { status: 401 });
+
+  const body = await req.json();
+
+  if (body.action === "UPDATE_EKSKUL_SCHEDULE") {
+    const others = await prisma.extracurricular.findMany({
+      where: {
+        isActive: true,
+        id: { not: body.extracurricularId },
+      },
+    });
+    const conflicts = others.filter(
+      (o) =>
+        o.scheduleDay.trim().toLowerCase() === String(body.scheduleDay || "").trim().toLowerCase() &&
+        o.location.trim().toLowerCase() === String(body.location || "").trim().toLowerCase() &&
+        timesOverlap(o.scheduleTime, String(body.scheduleTime || ""))
+    );
+
+    if (conflicts.length > 0 && !body.force) {
+      return NextResponse.json({
+        conflict: true,
+        conflictNames: conflicts.map((c) => `${c.name} (${c.scheduleTime})`),
+      });
+    }
+
+    await prisma.extracurricular.update({
+      where: { id: body.extracurricularId },
+      data: {
+        scheduleDay: body.scheduleDay,
+        scheduleTime: body.scheduleTime,
+        location: body.location,
+      },
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "UPDATE_EKSKUL_QUOTA") {
+    await prisma.extracurricular.update({
+      where: { id: body.extracurricularId },
+      data: { maxQuota: Math.max(1, Number(body.maxQuota || 30)) },
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "MOVE_OR_ASSIGN_STUDENT") {
+    await prisma.extracurricularMember.upsert({
+      where: {
+        extracurricularId_studentId: {
+          extracurricularId: body.extracurricularId,
+          studentId: body.studentId,
+        },
+      },
+      update: { status: "AKTIF", joinedAt: todayWib() },
+      create: {
+        extracurricularId: body.extracurricularId,
+        studentId: body.studentId,
+        status: "AKTIF",
+        joinedAt: todayWib(),
+      },
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "DEACTIVATE_MEMBER") {
+    await prisma.extracurricularMember.update({
+      where: { id: body.memberId },
+      data: { status: "KELUAR", removedReason: body.reason || "Dinonaktifkan Koordinator" },
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "APPROVE_ACHIEVEMENT") {
+    await prisma.extracurricularAchievement.update({
+      where: { id: body.achievementId },
+      data: { approvalStatus: body.approve ? "APPROVED" : "REJECTED" },
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "APPROVE_DISPENSASI") {
+    const disp = await prisma.dispensasiLomba.update({
+      where: { id: body.dispensasiId },
+      data: { status: "APPROVED", rejectionReason: null },
+    });
+
+    const studentIds: string[] = JSON.parse(disp.studentIds || "[]");
+    const start = new Date(disp.startDate + "T00:00:00Z");
+    const end = new Date(disp.endDate + "T00:00:00Z");
+    for (let d = new Date(start); d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
+      const dateStr = d.toISOString().slice(0, 10);
+      for (const sid of studentIds) {
+        await prisma.attendanceRecord.create({
+          data: {
+            studentId: sid,
+            date: dateStr,
+            sessionHours: "HARIAN",
+            status: "DISPENSASI_LOMBA",
+            type: "HARIAN",
+            note: `Dispensasi Lomba: ${disp.eventName}`,
+            validatedByHomeroom: true,
+          },
+        });
+      }
+    }
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "REJECT_DISPENSASI") {
+    const disp = await prisma.dispensasiLomba.update({
+      where: { id: body.dispensasiId },
+      data: {
+        status: "REJECTED",
+        rejectionReason: body.reason || "Ditolak oleh Koordinator Ekstrakurikuler",
+      },
+      include: { extracurricular: { include: { coach: true } } },
+    });
+
+    if (disp.extracurricular.coach?.userId) {
+      await prisma.notificationItem.create({
+        data: {
+          userId: disp.extracurricular.coach.userId,
+          title: `Dispensasi Lomba Ditolak: ${disp.eventName}`,
+          message: `Alasan: ${disp.rejectionReason}`,
+        },
+      });
+    }
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "NOTIFY_ALPA_EKSKUL") {
+    const { studentName, classroomName, extracurricularName, alpaCount, homeroomTeacherUserId } = body;
+    const targetUserIds = new Set<string>();
+    if (homeroomTeacherUserId) targetUserIds.add(homeroomTeacherUserId);
+
+    const bkUsers = await prisma.user.findMany({
+      where: { roles: { some: { role: "GURU_BK" } }, isActive: true },
+      select: { id: true },
+    });
+    bkUsers.forEach((u) => targetUserIds.add(u.id));
+
+    for (const uid of targetUserIds) {
+      await prisma.notificationItem.create({
+        data: {
+          userId: uid,
+          title: `Peringatan Alpa Ekskul (${alpaCount}x)`,
+          message: `${studentName} (${classroomName}) tercatat Alpa ${alpaCount}x pada ekskul ${extracurricularName}. Mohon tindak lanjut pembinaan.`,
+        },
+      });
+    }
+    return NextResponse.json({ ok: true, notifiedCount: targetUserIds.size });
+  }
+
+  if (body.action === "RECORD_COORDINATOR_ATTENDANCE") {
+    const { extracurricularId, date, topic, records } = body;
+    await prisma.extracurricularSession.upsert({
+      where: { extracurricularId_date: { extracurricularId, date } },
+      update: { topic: topic || "Latihan Rutin", coachPresent: false, recordedByCoordinator: true },
+      create: { extracurricularId, date, topic: topic || "Latihan Rutin", coachPresent: false, recordedByCoordinator: true },
+    });
+    await prisma.extracurricularAttendance.deleteMany({ where: { extracurricularId, date } });
+    await prisma.extracurricularAttendance.createMany({
+      data: records.map((r: any) => ({
+        extracurricularId,
+        studentId: r.studentId,
+        date,
+        status: r.status,
+      })),
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  return NextResponse.json({ error: "Aksi tidak dikenali" }, { status: 400 });
+}

@@ -1,0 +1,423 @@
+import { NextResponse } from "next/server";
+import bcrypt from "bcryptjs";
+import { prisma } from "@/lib/prisma";
+import { getSession } from "@/lib/auth";
+import { todayWib } from "@/lib/date";
+
+export async function GET(req: Request) {
+  const session = await getSession();
+  if (!session || !session.roles.includes("ADMIN")) {
+    return NextResponse.json({ error: "Akses khusus Administrator" }, { status: 403 });
+  }
+
+  const { searchParams } = new URL(req.url);
+  if (searchParams.get("backup") === "1") {
+    const [settings, students, teachers, classrooms, subjects, ekskuls, announcements, skls] =
+      await Promise.all([
+        prisma.schoolSettings.findUnique({ where: { id: "default" } }),
+        prisma.student.findMany({ include: { classroom: true } }),
+        prisma.teacher.findMany(),
+        prisma.classroom.findMany(),
+        prisma.subject.findMany(),
+        prisma.extracurricular.findMany(),
+        prisma.announcement.findMany(),
+        prisma.graduationSkl.findMany(),
+      ]);
+    return new NextResponse(
+      JSON.stringify(
+        { exportedAt: new Date().toISOString(), settings, students, teachers, classrooms, subjects, ekskuls, announcements, skls },
+        null,
+        2
+      ),
+      {
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Disposition": `attachment; filename="Backup_Sekolah_${todayWib()}.json"`,
+        },
+      }
+    );
+  }
+
+  const [
+    settings,
+    students,
+    teachers,
+    adminUsers,
+    classrooms,
+    subjects,
+    ekskuls,
+    announcements,
+    skls,
+    cancelledViolations,
+  ] = await Promise.all([
+    prisma.schoolSettings.findUnique({ where: { id: "default" } }),
+    prisma.student.findMany({
+      orderBy: { name: "asc" },
+      include: { classroom: true, guruWali: true, user: true },
+    }),
+    prisma.teacher.findMany({
+      orderBy: { name: "asc" },
+      include: { user: { include: { roles: true } } },
+    }),
+    prisma.user.findMany({
+      where: { roles: { some: { role: "ADMIN" } } },
+      select: { id: true, username: true, fullName: true, isActive: true },
+    }),
+    prisma.classroom.findMany({
+      orderBy: { name: "asc" },
+      include: { homeroomTeacher: true },
+    }),
+    prisma.subject.findMany({ orderBy: { name: "asc" } }),
+    prisma.extracurricular.findMany({
+      orderBy: { name: "asc" },
+      include: { coach: true, members: { where: { status: "AKTIF" } } },
+    }),
+    prisma.announcement.findMany({ orderBy: { createdAt: "desc" } }),
+    prisma.graduationSkl.findMany({ include: { student: true } }),
+    prisma.violationRecord.findMany({
+      where: { isCancelled: true },
+      orderBy: { createdAt: "desc" },
+      include: { student: true },
+    }),
+  ]);
+
+  return NextResponse.json({
+    settings,
+    students,
+    teachers,
+    adminUsers,
+    classrooms,
+    subjects,
+    ekskuls,
+    announcements,
+    skls,
+    cancelledViolations,
+  });
+}
+
+export async function POST(req: Request) {
+  const session = await getSession();
+  if (!session || !session.roles.includes("ADMIN")) {
+    return NextResponse.json({ error: "Akses khusus Administrator" }, { status: 403 });
+  }
+
+  const body = await req.json();
+  const hashedDefault = await bcrypt.hash("123456", 10);
+
+  if (body.action === "UPDATE_SETTINGS") {
+    const updated = await prisma.schoolSettings.upsert({
+      where: { id: "default" },
+      update: {
+        schoolName: body.schoolName,
+        npsn: body.npsn,
+        address: body.address,
+        principalName: body.principalName,
+        principalNip: body.principalNip,
+        academicYear: body.academicYear,
+        semester: body.semester,
+        pemkotLogoDataUrl: body.pemkotLogoDataUrl,
+        schoolLogoDataUrl: body.schoolLogoDataUrl,
+        principalSignDataUrl: body.principalSignDataUrl,
+        schoolStampDataUrl: body.schoolStampDataUrl,
+        maxEkskulChoice: Number(body.maxEkskulChoice || 2),
+        tatibWarnThreshold: Number(body.tatibWarnThreshold || 80),
+        tatibCriticalThreshold: Number(body.tatibCriticalThreshold || 50),
+        sklOpenFrom: body.sklOpenFrom || null,
+        sklOpenUntil: body.sklOpenUntil || null,
+        gradesOpenFrom: body.gradesOpenFrom || null,
+        gradesOpenUntil: body.gradesOpenUntil || null,
+        ekskulOpenFrom: body.ekskulOpenFrom || null,
+        ekskulOpenUntil: body.ekskulOpenUntil || null,
+        globalHolidays: body.globalHolidays || "[]",
+      },
+      create: { id: "default" },
+    });
+    return NextResponse.json({ ok: true, settings: updated });
+  }
+
+  if (body.action === "CREATE_STUDENT") {
+    const qrToken = `QR-${body.nis}-${Date.now().toString().slice(-4)}`;
+    const user = await prisma.user.create({
+      data: {
+        username: body.nis,
+        password: hashedDefault,
+        fullName: body.name,
+        mustChangePassword: true,
+        roles: { create: [{ role: "SISWA" }] },
+      },
+    });
+    const student = await prisma.student.create({
+      data: {
+        userId: user.id,
+        nis: body.nis,
+        nisn: body.nisn,
+        name: body.name,
+        gender: body.gender || "L",
+        entryDate: body.entryDate || todayWib(),
+        parentName: body.parentName || "Orang Tua",
+        parentPhone: body.parentPhone || "",
+        qrToken,
+        classroomId: body.classroomId || null,
+        guruWaliId: body.guruWaliId || null,
+      },
+    });
+    return NextResponse.json({ ok: true, student });
+  }
+
+  if (body.action === "IMPORT_STUDENTS_BULK") {
+    const rows = body.rows as { nis: string; nisn: string; name: string; classroomName?: string; parentName?: string }[];
+    const allClasses = await prisma.classroom.findMany();
+    let count = 0;
+    for (const r of rows) {
+      if (!r.nis || !r.name) continue;
+      const exists = await prisma.student.findUnique({ where: { nis: String(r.nis) } });
+      if (exists) continue;
+      const cls = allClasses.find((c) => c.name.toLowerCase() === (r.classroomName || "").toLowerCase());
+      const u = await prisma.user.create({
+        data: {
+          username: String(r.nis),
+          password: hashedDefault,
+          fullName: r.name,
+          mustChangePassword: true,
+          roles: { create: [{ role: "SISWA" }] },
+        },
+      });
+      await prisma.student.create({
+        data: {
+          userId: u.id,
+          nis: String(r.nis),
+          nisn: String(r.nisn || r.nis),
+          name: r.name,
+          parentName: r.parentName || "Orang Tua",
+          qrToken: `QR-${r.nis}-${Math.floor(1000 + Math.random() * 8999)}`,
+          classroomId: cls?.id || null,
+        },
+      });
+      count++;
+    }
+    return NextResponse.json({ ok: true, count });
+  }
+
+  if (body.action === "UPDATE_STUDENT_STATUS") {
+    const st = await prisma.student.update({
+      where: { id: body.studentId },
+      data: { status: body.status },
+    });
+    await prisma.user.update({
+      where: { id: st.userId },
+      data: { isActive: body.status === "AKTIF" },
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "BULK_ASSIGN_CLASS") {
+    await prisma.student.updateMany({
+      where: { id: { in: body.studentIds } },
+      data: { classroomId: body.classroomId },
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "RESET_STUDENT_QR") {
+    const st = await prisma.student.findUnique({ where: { id: body.studentId } });
+    if (!st) return NextResponse.json({ error: "Siswa tidak ditemukan" }, { status: 404 });
+    const newToken = `QR-${st.nis}-${Date.now().toString().slice(-5)}`;
+    await prisma.student.update({ where: { id: st.id }, data: { qrToken: newToken } });
+    return NextResponse.json({ ok: true, qrToken: newToken });
+  }
+
+  if (body.action === "RESET_PASSWORD_PIN") {
+    await prisma.user.update({
+      where: { id: body.userId },
+      data: { password: hashedDefault, mustChangePassword: true },
+    });
+    if (body.studentId) {
+      await prisma.student.update({ where: { id: body.studentId }, data: { parentPin: "1234" } });
+    }
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "CREATE_TEACHER") {
+    const rolesList: string[] = Array.isArray(body.roles) && body.roles.length > 0 ? body.roles : ["GURU_MAPEL"];
+    const user = await prisma.user.create({
+      data: {
+        username: body.username || body.nip,
+        password: hashedDefault,
+        fullName: body.name,
+        mustChangePassword: true,
+        roles: { create: rolesList.map((r) => ({ role: r })) },
+      },
+    });
+    const teacher = await prisma.teacher.create({
+      data: { userId: user.id, nip: body.nip, name: body.name, phone: body.phone || "" },
+    });
+    return NextResponse.json({ ok: true, teacher });
+  }
+
+  if (body.action === "CREATE_ADMIN_ACCOUNT") {
+    const user = await prisma.user.create({
+      data: {
+        username: body.username,
+        password: hashedDefault,
+        fullName: body.fullName,
+        mustChangePassword: true,
+        roles: { create: [{ role: "ADMIN" }] },
+      },
+    });
+    return NextResponse.json({ ok: true, user });
+  }
+
+  if (body.action === "UPDATE_TEACHER_ROLES") {
+    const rolesList: string[] = body.roles || ["GURU_MAPEL"];
+    await prisma.userRole.deleteMany({ where: { userId: body.userId } });
+    await prisma.userRole.createMany({
+      data: rolesList.map((r) => ({ userId: body.userId, role: r })),
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "TOGGLE_TEACHER_ACTIVE") {
+    await prisma.teacher.update({ where: { id: body.teacherId }, data: { isActive: body.isActive } });
+    await prisma.user.update({ where: { id: body.userId }, data: { isActive: body.isActive } });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "CREATE_CLASSROOM") {
+    await prisma.classroom.create({
+      data: { name: body.name, gradeLevel: body.gradeLevel },
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "PLOT_WALI_KELAS") {
+    await prisma.classroom.update({
+      where: { id: body.classroomId },
+      data: { homeroomTeacherId: body.teacherId || null },
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "PLOT_GURU_WALI") {
+    await prisma.student.update({
+      where: { id: body.studentId },
+      data: { guruWaliId: body.teacherId || null },
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "PROMOTE_CLASSES") {
+    const excludedIds: string[] = body.excludedStudentIds || [];
+    const activeStudents = await prisma.student.findMany({
+      where: { status: "AKTIF", id: { notIn: excludedIds } },
+      include: { classroom: true },
+    });
+    const classrooms = await prisma.classroom.findMany();
+
+    for (const st of activeStudents) {
+      if (!st.classroom) continue;
+      if (st.classroom.gradeLevel === "9") {
+        await prisma.student.update({ where: { id: st.id }, data: { status: "ALUMNI" } });
+      } else if (st.classroom.gradeLevel === "7") {
+        const nextName = st.classroom.name.replace(/^7/, "8");
+        const nextCls = classrooms.find((c) => c.name === nextName);
+        if (nextCls) {
+          await prisma.student.update({ where: { id: st.id }, data: { classroomId: nextCls.id } });
+          // Lepas Pramuka wajib Kelas 7 saat naik ke Kelas 8
+          await prisma.extracurricularMember.updateMany({
+            where: { studentId: st.id, extracurricular: { isMandatory: true, mandatoryGrade: "7" } },
+            data: { status: "KELUAR", removedReason: "Naik ke Kelas 8" },
+          });
+        }
+      } else if (st.classroom.gradeLevel === "8") {
+        const nextName = st.classroom.name.replace(/^8/, "9");
+        const nextCls = classrooms.find((c) => c.name === nextName);
+        if (nextCls) {
+          await prisma.student.update({ where: { id: st.id }, data: { classroomId: nextCls.id } });
+        }
+      }
+    }
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "CREATE_SUBJECT") {
+    await prisma.subject.create({
+      data: { code: body.code.toUpperCase(), name: body.name, kkm: Number(body.kkm || 75) },
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "DELETE_SUBJECT") {
+    await prisma.subject.delete({ where: { id: body.subjectId } });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "CREATE_EKSKUL") {
+    await prisma.extracurricular.create({
+      data: {
+        name: body.name,
+        scheduleDay: body.scheduleDay || "Jumat",
+        scheduleTime: body.scheduleTime || "15:00 - 17:00",
+        location: body.location || "Lapangan Sekolah",
+        description: body.description || "",
+        requirements: body.requirements || null,
+        maxQuota: Number(body.maxQuota || 30),
+        registrationType: body.registrationType || "LANGSUNG",
+        isMandatory: Boolean(body.isMandatory),
+        mandatoryGrade: body.mandatoryGrade || null,
+        coachId: body.coachId || null,
+      },
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "UPDATE_EKSKUL") {
+    await prisma.extracurricular.update({
+      where: { id: body.id },
+      data: {
+        maxQuota: body.maxQuota ? Number(body.maxQuota) : undefined,
+        regOpenFrom: body.regOpenFrom || null,
+        regOpenUntil: body.regOpenUntil || null,
+        disabledGrades: body.disabledGrades || undefined,
+        isActive: body.isActive !== undefined ? Boolean(body.isActive) : undefined,
+      },
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "CREATE_ANNOUNCEMENT") {
+    await prisma.announcement.create({
+      data: {
+        title: body.title,
+        content: body.content,
+        category: body.category || "UMUM",
+        targetAudience: body.targetAudience || "SEMUA",
+        authorName: session.user.fullName,
+      },
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "DELETE_ANNOUNCEMENT") {
+    await prisma.announcement.delete({ where: { id: body.id } });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "RELEASE_SKL") {
+    const skl = await prisma.graduationSkl.upsert({
+      where: { studentId: body.studentId },
+      update: {
+        status: body.status || "LULUS",
+        releasedDate: todayWib(),
+      },
+      create: {
+        studentId: body.studentId,
+        letterNumber: `421.3/${Math.floor(100 + Math.random() * 899)}/SKL/2026`,
+        status: body.status || "LULUS",
+        releasedDate: todayWib(),
+      },
+    });
+    return NextResponse.json({ ok: true, skl });
+  }
+
+  return NextResponse.json({ error: "Aksi tidak dikenali" }, { status: 400 });
+}

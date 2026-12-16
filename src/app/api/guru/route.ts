@@ -1,0 +1,391 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getSession } from "@/lib/auth";
+import { getPredicate } from "@/lib/constants";
+import { todayWib } from "@/lib/date";
+
+function diffDays(dateStrA: string, dateStrB: string): number {
+  const a = new Date(dateStrA + "T00:00:00Z").getTime();
+  const b = new Date(dateStrB + "T00:00:00Z").getTime();
+  return Math.round((b - a) / (1000 * 60 * 60 * 24));
+}
+
+export async function GET(req: Request) {
+  const session = await getSession();
+  if (!session || !session.user.teacher) {
+    return NextResponse.json({ error: "Akses khusus guru" }, { status: 403 });
+  }
+
+  const { searchParams } = new URL(req.url);
+  const date = searchParams.get("date") || todayWib();
+
+  const [
+    assignments,
+    substitutePool,
+    dailyJournals,
+    subjects,
+    classrooms,
+    gateLateViolations,
+  ] = await Promise.all([
+    prisma.teachingAssignment.findMany({
+      where: { teacherId: session.user.teacher.id },
+      include: {
+        subject: true,
+        classroom: {
+          include: {
+            students: {
+              where: { status: "AKTIF" },
+              orderBy: { name: "asc" },
+            },
+          },
+        },
+        attendances: { orderBy: { date: "desc" } },
+        assessmentTopics: {
+          orderBy: { date: "asc" },
+          include: { scores: true },
+        },
+        attitudeScores: true,
+      },
+    }),
+    // Pool untuk Guru Pengganti / Piket (TIDAK menyertakan nilai/scores!)
+    prisma.teachingAssignment.findMany({
+      where: { NOT: { teacherId: session.user.teacher.id } },
+      select: {
+        id: true,
+        teacher: { select: { name: true } },
+        subject: { select: { id: true, name: true, code: true } },
+        classroom: {
+          select: {
+            id: true,
+            name: true,
+            students: {
+              where: { status: "AKTIF" },
+              orderBy: { name: "asc" },
+              select: { id: true, nis: true, name: true },
+            },
+          },
+        },
+      },
+    }),
+    prisma.kbmJournal4F.findMany({
+      where: { teacherId: session.user.teacher.id },
+      orderBy: { date: "desc" },
+      take: 30,
+    }),
+    prisma.subject.findMany({ orderBy: { name: "asc" } }),
+    prisma.classroom.findMany({ orderBy: { name: "asc" } }),
+    prisma.violationRecord.findMany({
+      where: {
+        date,
+        isCancelled: false,
+        title: { contains: "Terlambat" },
+      },
+      select: { studentId: true },
+    }),
+  ]);
+
+  const priorExcused = await prisma.attendanceRecord.findMany({
+    where: { date, status: { in: ["SAKIT", "IZIN", "DISPENSASI_LOMBA"] } },
+    select: { studentId: true, status: true },
+  });
+  const priorExcusedMap: Record<string, string> = {};
+  priorExcused.forEach((p) => {
+    priorExcusedMap[p.studentId] = p.status;
+  });
+
+  const announcements = await prisma.announcement.findMany({
+    where: { targetAudience: { in: ["SEMUA", "GURU"] } },
+    orderBy: { createdAt: "desc" },
+    take: 5,
+  });
+
+  return NextResponse.json({
+    assignments,
+    substitutePool,
+    dailyJournals,
+    subjects,
+    classrooms,
+    gateLateStudentIds: gateLateViolations.map((v) => v.studentId),
+    priorExcusedMap,
+    announcements,
+    todayWib: todayWib(),
+  });
+}
+
+export async function POST(req: Request) {
+  const session = await getSession();
+  if (!session || !session.user.teacher) {
+    return NextResponse.json({ error: "Akses khusus guru" }, { status: 403 });
+  }
+
+  const teacher = session.user.teacher;
+  const body = await req.json();
+  const today = todayWib();
+  const settings = await prisma.schoolSettings.findUnique({ where: { id: "default" } });
+
+  if (body.action === "CLAIM_ASSIGNMENT") {
+    const existing = await prisma.teachingAssignment.findFirst({
+      where: {
+        teacherId: teacher.id,
+        subjectId: body.subjectId,
+        classroomId: body.classroomId,
+      },
+    });
+    if (existing) {
+      return NextResponse.json({ error: "Kelas & mapel ini sudah Anda ampu." }, { status: 400 });
+    }
+    const created = await prisma.teachingAssignment.create({
+      data: {
+        teacherId: teacher.id,
+        subjectId: body.subjectId,
+        classroomId: body.classroomId,
+      },
+    });
+    return NextResponse.json({ ok: true, assignment: created });
+  }
+
+  if (body.action === "SAVE_ATTENDANCE") {
+    const targetDate = body.date || today;
+    const d = diffDays(targetDate, today);
+    if (d < 0 || d > 3) {
+      return NextResponse.json(
+        { error: "Presensi KBM hanya dapat diisi untuk hari ini hingga maksimal 3 hari ke belakang." },
+        { status: 400 }
+      );
+    }
+
+    const { teachingAssignmentId, sessionHours, isSubstitute, records } = body as {
+      teachingAssignmentId: string;
+      sessionHours: string;
+      isSubstitute?: boolean;
+      records: { studentId: string; status: string; note?: string; isLateFromGate?: boolean }[];
+    };
+
+    await prisma.attendanceRecord.deleteMany({
+      where: {
+        teachingAssignmentId,
+        date: targetDate,
+        sessionHours: sessionHours || "JP 1-2",
+        type: "KBM",
+      },
+    });
+
+    await prisma.attendanceRecord.createMany({
+      data: records.map((r) => ({
+        studentId: r.studentId,
+        date: targetDate,
+        sessionHours: sessionHours || "JP 1-2",
+        status: r.status,
+        type: "KBM",
+        teachingAssignmentId,
+        isLateFromGate: Boolean(r.isLateFromGate),
+        isSubstitute: Boolean(isSubstitute),
+        substituteTeacherName: isSubstitute ? teacher.name : null,
+        note: r.note || null,
+        semester: settings?.semester || "GANJIL",
+        academicYear: settings?.academicYear || "2026/2027",
+      })),
+    });
+
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "SAVE_DAILY_JOURNAL") {
+    const targetDate = body.date || today;
+    const journal = await prisma.kbmJournal4F.upsert({
+      where: { teacherId_date: { teacherId: teacher.id, date: targetDate } },
+      update: {
+        classesSummary: body.classesSummary,
+        facts: body.facts,
+        feelings: body.feelings,
+        findings: body.findings,
+        future: body.future,
+      },
+      create: {
+        teacherId: teacher.id,
+        date: targetDate,
+        classesSummary: body.classesSummary,
+        facts: body.facts,
+        feelings: body.feelings,
+        findings: body.findings,
+        future: body.future,
+      },
+    });
+    return NextResponse.json({ ok: true, journal });
+  }
+
+  if (body.action === "CREATE_TOPIC") {
+    const baseAssignment = await prisma.teachingAssignment.findUnique({
+      where: { id: body.teachingAssignmentId },
+    });
+    if (!baseAssignment) {
+      return NextResponse.json({ error: "Kelas/Mapel tidak ditemukan" }, { status: 404 });
+    }
+
+    const targetAssignments = body.applyToAllClasses
+      ? await prisma.teachingAssignment.findMany({
+          where: {
+            teacherId: teacher.id,
+            subjectId: baseAssignment.subjectId,
+          },
+        })
+      : [baseAssignment];
+
+    const createdTopics = [];
+    for (const ta of targetAssignments) {
+      const t = await prisma.assessmentTopic.create({
+        data: {
+          teachingAssignmentId: ta.id,
+          title: body.title,
+          category: body.category || "FORMATIF",
+          maxScore: Number(body.maxScore || 100),
+          date: body.date || today,
+          isPublished: false,
+        },
+      });
+      createdTopics.push(t);
+    }
+
+    return NextResponse.json({
+      ok: true,
+      topic: createdTopics[0],
+      topics: createdTopics,
+      appliedCount: createdTopics.length,
+    });
+  }
+
+  if (body.action === "TOGGLE_PUBLISH_TOPIC") {
+    const updated = await prisma.assessmentTopic.update({
+      where: { id: body.topicId },
+      data: { isPublished: Boolean(body.isPublished) },
+    });
+    return NextResponse.json({ ok: true, topic: updated });
+  }
+
+  if (body.action === "SAVE_SCORES_BULK") {
+    const items = body.items as {
+      topicId: string;
+      studentId: string;
+      score: number;
+      rubricNote?: string;
+      isRemedial?: boolean;
+      specialKkm?: number | null;
+      inclusionNote?: string;
+    }[];
+
+    for (const item of items) {
+      const numScore = Number(item.score);
+      if (!Number.isFinite(numScore) || numScore < 0 || numScore > 100) {
+        return NextResponse.json(
+          { error: "Nilai harus berada di antara 0 sampai 100." },
+          { status: 400 }
+        );
+      }
+    }
+
+    for (const item of items) {
+      const numScore = Number(item.score);
+      const existing = await prisma.studentScore.findUnique({
+        where: { topicId_studentId: { topicId: item.topicId, studentId: item.studentId } },
+      });
+
+      let initialScore: number | null = existing?.initialScore ?? null;
+      if (item.isRemedial && existing && existing.initialScore == null && existing.score !== numScore) {
+        initialScore = existing.score;
+      }
+
+      await prisma.studentScore.upsert({
+        where: { topicId_studentId: { topicId: item.topicId, studentId: item.studentId } },
+        update: {
+          score: numScore,
+          initialScore,
+          predicate: getPredicate(numScore),
+          rubricNote: item.rubricNote || null,
+          isRemedial: Boolean(item.isRemedial),
+          specialKkm: item.specialKkm ? Number(item.specialKkm) : null,
+          inclusionNote: item.inclusionNote || null,
+        },
+        create: {
+          topicId: item.topicId,
+          studentId: item.studentId,
+          score: numScore,
+          initialScore: null,
+          predicate: getPredicate(numScore),
+          rubricNote: item.rubricNote || null,
+          isRemedial: Boolean(item.isRemedial),
+          specialKkm: item.specialKkm ? Number(item.specialKkm) : null,
+          inclusionNote: item.inclusionNote || null,
+        },
+      });
+    }
+    return NextResponse.json({ ok: true, count: items.length });
+  }
+
+  if (body.action === "UPDATE_WEIGHTS") {
+    await prisma.teachingAssignment.update({
+      where: { id: body.teachingAssignmentId },
+      data: {
+        useWeightedScore: Boolean(body.useWeightedScore),
+        formativeWeight: Number(body.formativeWeight ?? 50),
+        sumativeWeight: Number(body.sumativeWeight ?? 50),
+      },
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "SAVE_ATTITUDE_BULK") {
+    const items = body.items as { studentId: string; predicate: string; note?: string }[];
+    for (const item of items) {
+      await prisma.attitudeScore.upsert({
+        where: {
+          teachingAssignmentId_studentId: {
+            teachingAssignmentId: body.teachingAssignmentId,
+            studentId: item.studentId,
+          },
+        },
+        update: { predicate: item.predicate, note: item.note || null },
+        create: {
+          teachingAssignmentId: body.teachingAssignmentId,
+          studentId: item.studentId,
+          predicate: item.predicate,
+          note: item.note || null,
+        },
+      });
+    }
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "REPORT_TATIB_REFERRAL") {
+    const ref = await prisma.tatibReferral.create({
+      data: {
+        studentId: body.studentId,
+        reportedBy: teacher.name,
+        description: body.description,
+      },
+    });
+    return NextResponse.json({ ok: true, referral: ref });
+  }
+
+  if (body.action === "EDIT_TOPIC") {
+    await prisma.assessmentTopic.update({
+      where: { id: body.topicId },
+      data: { title: body.title, category: body.category },
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "DELETE_TOPIC") {
+    await prisma.assessmentTopic.delete({ where: { id: body.topicId } });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "UPDATE_SCHEDULE_INFO") {
+    await prisma.teachingAssignment.update({
+      where: { id: body.teachingAssignmentId },
+      data: { scheduleInfo: body.scheduleInfo },
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  return NextResponse.json({ error: "Aksi tidak dikenali" }, { status: 400 });
+}
