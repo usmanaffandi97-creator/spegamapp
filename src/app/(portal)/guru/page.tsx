@@ -23,8 +23,10 @@ import {
   Home,
   Megaphone,
   BarChart3,
+  CheckCircle2,
+  ListChecks,
 } from "lucide-react";
-import { JP_OPTIONS } from "@/lib/constants";
+import { JP_OPTIONS, MINISTRY_RUBRIC_LEVELS, getMinistryRubricByScore } from "@/lib/constants";
 import { todayWib } from "@/lib/date";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { jsPDF } from "jspdf";
@@ -103,6 +105,8 @@ export default function GuruPage() {
   const [applyTopicToAll, setApplyTopicToAll] = useState(false);
   const [legerMenuOpen, setLegerMenuOpen] = useState(false);
   const [cetakMenuOpen, setCetakMenuOpen] = useState(false);
+  const [nilaiView, setNilaiView] = useState<"input" | "saved">("input");
+  const [showRubricGuide, setShowRubricGuide] = useState(false);
 
   function showToast(t: string) {
     setToast(t);
@@ -295,7 +299,7 @@ export default function GuruPage() {
   }
 
   async function saveAllScores() {
-    if (!active) return;
+    if (!active || submitting) return;
     const items: any[] = [];
     let hasInvalid = false;
     active.assessmentTopics.forEach((t: any) => {
@@ -324,19 +328,57 @@ export default function GuruPage() {
       return;
     }
 
-    const res = await fetch("/api/guru", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "SAVE_SCORES_BULK", items }),
-    });
-    if (res.ok) {
-      setDirty(false);
-      showToast(`${items.length} nilai siswa berhasil disimpan sekaligus!`);
-      await load();
-    } else {
-      const err = await res.json().catch(() => ({}));
-      showToast(err.error || "Gagal menyimpan nilai.");
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/guru", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "SAVE_SCORES_BULK", items }),
+      });
+      if (res.ok) {
+        setDirty(false);
+        setScoreDraft({});
+        setRemedialDraft({});
+        setNoteDraft({});
+        showToast(`${items.length} nilai siswa berhasil disimpan! Cek di "Lihat Nilai Tersimpan".`);
+        await load();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || "Gagal menyimpan nilai.");
+      }
+    } finally {
+      setSubmitting(false);
     }
+  }
+
+  function applyMinistryRubricsToAll() {
+    if (!active) return;
+    const nextNotes = { ...noteDraft };
+    let updatedCount = 0;
+    active.assessmentTopics.forEach((t: any) => {
+      active.classroom.students.forEach((st: any) => {
+        const key = `${t.id}_${st.id}`;
+        const existing = t.scores.find((s: any) => s.studentId === st.id);
+        const rawVal = scoreDraft[key] !== undefined ? scoreDraft[key] : existing?.score;
+        if (rawVal !== undefined && rawVal !== "") {
+          const num = Number(rawVal);
+          if (!Number.isNaN(num) && num >= 0 && num <= 100) {
+            const rubric = getMinistryRubricByScore(num);
+            nextNotes[key] = rubric.description;
+            updatedCount++;
+          }
+        }
+      });
+    });
+    if (updatedCount === 0) {
+      showToast("Isi angka nilai siswa terlebih dahulu agar rubrik otomatis terisi.");
+      return;
+    }
+    setNoteDraft(nextNotes);
+    setDirty(true);
+    showToast(
+      `Deskripsi Rubrik Kementerian diterapkan ke ${updatedCount} nilai! Klik Simpan Semua Nilai.`
+    );
   }
 
   async function saveAttitudes() {
@@ -1077,9 +1119,72 @@ export default function GuruPage() {
 
       {/* TAB 3: NILAI & LEGER */}
       {tab === "nilai" && !isSubMode && active && (
-        <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-5">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-sm space-y-4">
+          {/* Sakelar Mode: Input Nilai vs Lihat Nilai Tersimpan */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <div className="inline-flex rounded-xl bg-slate-100 p-1 gap-1">
+              <button
+                type="button"
+                onClick={() => setNilaiView("input")}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                  nilaiView === "input"
+                    ? "bg-emerald-600 text-white shadow-sm"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Input Nilai
+              </button>
+              <button
+                type="button"
+                onClick={() => setNilaiView("saved")}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                  nilaiView === "saved"
+                    ? "bg-emerald-600 text-white shadow-sm"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <ListChecks className="h-3.5 w-3.5" /> Lihat Nilai Tersimpan
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowRubricGuide((v) => !v)}
+                className="px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 text-xs font-bold hover:bg-sky-100"
+              >
+                {showRubricGuide ? "Tutup Panduan Rubrik" : "Panduan Rubrik Kementerian"}
+              </button>
+              <button
+                type="button"
+                onClick={applyMinistryRubricsToAll}
+                className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold hover:bg-amber-100"
+              >
+                Isi Rubrik Kementerian Otomatis
+              </button>
+            </div>
+          </div>
+
+          {showRubricGuide && (
+            <div className="p-4 rounded-2xl bg-sky-50/70 border border-sky-200 space-y-2 text-xs">
+              <p className="font-bold text-sky-900">
+                Acuan Rubrik 4 Interval KKTP (Panduan Pembelajaran &amp; Asesmen Kurikulum Merdeka):
+              </p>
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                {MINISTRY_RUBRIC_LEVELS.map((r) => (
+                  <div key={r.code} className="p-2.5 rounded-xl bg-white border border-sky-100">
+                    <p className="font-bold text-slate-900">
+                      {r.rangeLabel} — {r.predicate} ({r.code})
+                    </p>
+                    <p className="text-slate-600 mt-0.5">{r.description}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* 3 Statistik Nilai Kelas */}
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
             <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200">
               <p className="text-[11px] font-semibold text-emerald-700">Rata-rata Kelas</p>
               <p className="text-xl font-extrabold text-emerald-900">{classAvg}</p>
@@ -1161,10 +1266,12 @@ export default function GuruPage() {
                 </span>
               )}
               <button
+                type="button"
+                disabled={submitting}
                 onClick={saveAllScores}
-                className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-xs"
+                className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold px-4 py-2 rounded-xl text-xs"
               >
-                <Save className="h-3.5 w-3.5" /> Simpan Semua Nilai
+                <Save className="h-3.5 w-3.5" /> {submitting ? "Menyimpan..." : "Simpan Semua Nilai"}
               </button>
 
               {/* Dropdown Unduh Leger */}
@@ -1396,69 +1503,311 @@ export default function GuruPage() {
             <option value="Penyesuaian KKM inklusi" />
           </datalist>
 
-          {/* Tampilan Kartu Ramah HP (Input Per-Topik ke Bawah) */}
-          {active.assessmentTopics.length > 0 && (
-            <div className="md:hidden space-y-3">
-              <select
-                value={mobileTopicId || active.assessmentTopics[0]?.id}
-                onChange={(e) => setMobileTopicId(e.target.value)}
-                className="w-full border rounded-xl px-3 py-2 text-sm font-bold bg-slate-50"
-              >
-                {active.assessmentTopics.map((t: any) => (
-                  <option key={t.id} value={t.id}>
-                    {t.title} ({t.category})
-                  </option>
-                ))}
-              </select>
-              {displayedStudents.map((st: any) => {
-                const tId = mobileTopicId || active.assessmentTopics[0]?.id;
-                const t = active.assessmentTopics.find((x: any) => x.id === tId);
-                const existing = t?.scores.find((s: any) => s.studentId === st.id);
-                const key = `${tId}_${st.id}`;
-                const val =
-                  scoreDraft[key] !== undefined
-                    ? scoreDraft[key]
-                    : existing
-                    ? String(existing.score)
-                    : "";
-                const isInvalid =
-                  val !== "" && (Number.isNaN(Number(val)) || Number(val) < 0 || Number(val) > 100);
-                return (
-                  <div key={st.id} className="p-3.5 rounded-2xl bg-slate-50 border space-y-2">
-                    <div className="flex justify-between items-center gap-2">
-                      <div>
-                        <span className="font-bold text-sm">{st.name}</span>
-                        {existing?.isRemedial && existing?.initialScore != null && (
-                          <p className="text-[11px] font-semibold text-amber-700">
-                            Awal: {existing.initialScore} → Remedial: {val}
-                          </p>
-                        )}
+          {/* MODE LIHAT NILAI TERSIMPAN (RAMAH HP & LAPTOP) */}
+          {nilaiView === "saved" && (
+            <div className="space-y-3">
+              {active.assessmentTopics.length === 0 ? (
+                <p className="text-sm text-slate-400">Belum ada topik penilaian pada kelas ini.</p>
+              ) : (
+                displayedStudents.map((st: any) => {
+                  const stAvgRaw = getStudentAvg(st);
+                  const stFinal = stAvgRaw === 999 ? null : Math.round(stAvgRaw);
+                  const finalRubric = stFinal !== null ? getMinistryRubricByScore(stFinal) : null;
+                  return (
+                    <div
+                      key={st.id}
+                      className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="font-bold text-sm text-slate-900">{st.name}</p>
+                          <p className="text-xs text-slate-500">NIS: {st.nis}</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`text-xs font-extrabold px-3 py-1 rounded-xl ${
+                              stFinal !== null && stFinal < active.subject.kkm
+                                ? "bg-rose-100 text-rose-800"
+                                : "bg-emerald-100 text-emerald-800"
+                            }`}
+                          >
+                            Nilai Akhir: {stFinal ?? "-"} {finalRubric ? `(${finalRubric.code})` : ""}
+                          </span>
+                        </div>
                       </div>
-                      <div className="text-right">
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          value={val}
-                          onChange={(e) => {
-                            setDirty(true);
-                            setScoreDraft({ ...scoreDraft, [key]: e.target.value });
-                          }}
-                          className={`w-20 border rounded-xl px-3 py-1.5 text-sm font-bold bg-white ${
-                            isInvalid ? "border-rose-500 bg-rose-50 text-rose-700 ring-2 ring-rose-300" : ""
-                          }`}
-                        />
-                        {isInvalid && (
-                          <p className="text-[10px] font-bold text-rose-600 mt-0.5">Nilai harus 0–100</p>
-                        )}
+                      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                        {active.assessmentTopics.map((t: any) => {
+                          const saved = t.scores.find((s: any) => s.studentId === st.id);
+                          return (
+                            <div
+                              key={t.id}
+                              className="p-2.5 rounded-xl bg-white border border-slate-200 text-xs space-y-1"
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="font-bold text-slate-800 truncate">{t.title}</span>
+                                <span
+                                  className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${
+                                    t.isPublished
+                                      ? "bg-emerald-600 text-white"
+                                      : "bg-slate-200 text-slate-700"
+                                  }`}
+                                >
+                                  {t.isPublished ? "Terbit" : "Draft"}
+                                </span>
+                              </div>
+                              {saved ? (
+                                <>
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-base font-extrabold text-emerald-700">
+                                      {saved.score}
+                                    </span>
+                                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700">
+                                      <CheckCircle2 className="h-3 w-3" /> Tersimpan
+                                    </span>
+                                  </div>
+                                  {saved.isRemedial && (
+                                    <p className="text-[10px] font-semibold text-amber-700">
+                                      {saved.initialScore != null
+                                        ? `Awal: ${saved.initialScore} → Remedial: ${saved.score}`
+                                        : "Sudah Remedial"}
+                                    </p>
+                                  )}
+                                  {saved.rubricNote && (
+                                    <p className="text-[11px] text-slate-600">{saved.rubricNote}</p>
+                                  )}
+                                </>
+                              ) : (
+                                <p className="text-[11px] text-slate-400 italic">Belum dinilai</p>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
           )}
 
+          {/* Tampilan Kartu Ramah HP (Input Per-Topik ke Bawah + Edit/Hapus/Terbitkan Topik + Rubrik) */}
+          {nilaiView === "input" && active.assessmentTopics.length > 0 && (() => {
+            const currentMobileTopic =
+              active.assessmentTopics.find((x: any) => x.id === mobileTopicId) ||
+              active.assessmentTopics[0];
+            return (
+              <div className="md:hidden space-y-3">
+                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+                  <select
+                    value={currentMobileTopic?.id || ""}
+                    onChange={(e) => setMobileTopicId(e.target.value)}
+                    className="w-full border rounded-xl px-3 py-2 text-sm font-bold bg-white"
+                  >
+                    {active.assessmentTopics.map((t: any) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title} ({t.category}) — {t.isPublished ? "Terbit" : "Draft"}
+                      </option>
+                    ))}
+                  </select>
+
+                  {currentMobileTopic && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span
+                        className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ${
+                          currentMobileTopic.isPublished
+                            ? "bg-emerald-600 text-white"
+                            : "bg-slate-200 text-slate-700"
+                        }`}
+                      >
+                        Status: {currentMobileTopic.isPublished ? "Terbit" : "Draft"}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setEditTopicModal({ ...currentMobileTopic })}
+                          className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-300 font-bold text-slate-700 flex items-center gap-1"
+                        >
+                          <Pencil className="h-3 w-3" /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (
+                              !confirm(
+                                `Hapus topik "${currentMobileTopic.title}" beserta seluruh nilainya?`
+                              )
+                            )
+                              return;
+                            const res = await fetch("/api/guru", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                action: "DELETE_TOPIC",
+                                topicId: currentMobileTopic.id,
+                              }),
+                            });
+                            if (!res.ok) {
+                              showToast("Gagal menghapus topik.");
+                              return;
+                            }
+                            setMobileTopicId("");
+                            showToast("Topik berhasil dihapus.");
+                            await load();
+                          }}
+                          className="px-2.5 py-1.5 rounded-xl bg-rose-50 border border-rose-200 font-bold text-rose-700 flex items-center gap-1"
+                        >
+                          <Trash2 className="h-3 w-3" /> Hapus
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await fetch("/api/guru", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                action: "TOGGLE_PUBLISH_TOPIC",
+                                topicId: currentMobileTopic.id,
+                                isPublished: !currentMobileTopic.isPublished,
+                              }),
+                            });
+                            if (res.ok) {
+                              showToast(
+                                currentMobileTopic.isPublished
+                                  ? "Nilai disembunyikan dari siswa."
+                                  : "Nilai diterbitkan ke Siswa & Orang Tua!"
+                              );
+                              await load();
+                            }
+                          }}
+                          className={`px-2.5 py-1.5 rounded-xl font-bold flex items-center gap-1 ${
+                            currentMobileTopic.isPublished
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-amber-100 text-amber-800"
+                          }`}
+                        >
+                          {currentMobileTopic.isPublished ? (
+                            <Eye className="h-3 w-3" />
+                          ) : (
+                            <EyeOff className="h-3 w-3" />
+                          )}
+                          {currentMobileTopic.isPublished ? "Terbit" : "Terbitkan"}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {displayedStudents.map((st: any) => {
+                  const tId = currentMobileTopic?.id;
+                  const existing = currentMobileTopic?.scores.find(
+                    (s: any) => s.studentId === st.id
+                  );
+                  const key = `${tId}_${st.id}`;
+                  const val =
+                    scoreDraft[key] !== undefined
+                      ? scoreDraft[key]
+                      : existing
+                      ? String(existing.score)
+                      : "";
+                  const isRem = remedialDraft[key] ?? existing?.isRemedial ?? false;
+                  const rNote = noteDraft[key] ?? existing?.rubricNote ?? "";
+                  const isInvalid =
+                    val !== "" && (Number.isNaN(Number(val)) || Number(val) < 0 || Number(val) > 100);
+                  const isSavedClean = existing && scoreDraft[key] === undefined && noteDraft[key] === undefined;
+                  return (
+                    <div key={st.id} className="p-3.5 rounded-2xl bg-slate-50 border space-y-2.5">
+                      <div className="flex justify-between items-start gap-2">
+                        <div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-bold text-sm">{st.name}</span>
+                            {isSavedClean && (
+                              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded-full">
+                                Tersimpan ✓
+                              </span>
+                            )}
+                          </div>
+                          {existing?.isRemedial && existing?.initialScore != null && (
+                            <p className="text-[11px] font-semibold text-amber-700">
+                              Awal: {existing.initialScore} → Remedial: {val}
+                            </p>
+                          )}
+                        </div>
+                        <div className="text-right shrink-0">
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            value={val}
+                            onChange={(e) => {
+                              setDirty(true);
+                              setScoreDraft({ ...scoreDraft, [key]: e.target.value });
+                            }}
+                            className={`w-20 border rounded-xl px-3 py-1.5 text-sm font-bold bg-white ${
+                              isInvalid ? "border-rose-500 bg-rose-50 text-rose-700 ring-2 ring-rose-300" : ""
+                            }`}
+                          />
+                          {isInvalid && (
+                            <p className="text-[10px] font-bold text-rose-600 mt-0.5">Nilai 0–100</p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <select
+                          value=""
+                          onChange={(e) => {
+                            const lvl = MINISTRY_RUBRIC_LEVELS.find((x) => x.code === e.target.value);
+                            if (!lvl) return;
+                            setDirty(true);
+                            setNoteDraft((prev) => ({ ...prev, [key]: lvl.description }));
+                            if (val === "") {
+                              setScoreDraft((prev) => ({
+                                ...prev,
+                                [key]: String(lvl.suggestedScore),
+                              }));
+                            }
+                          }}
+                          className="flex-1 border rounded-xl px-2.5 py-1.5 text-xs bg-white font-semibold text-slate-700"
+                        >
+                          <option value="">Pilih Cepat Rubrik Kementerian...</option>
+                          {MINISTRY_RUBRIC_LEVELS.map((r) => (
+                            <option key={r.code} value={r.code}>
+                              {r.predicate} ({r.rangeLabel})
+                            </option>
+                          ))}
+                        </select>
+                        <label className="text-xs flex items-center gap-1.5 font-semibold cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={isRem}
+                            onChange={(e) => {
+                              setDirty(true);
+                              setRemedialDraft({ ...remedialDraft, [key]: e.target.checked });
+                            }}
+                          />
+                          Remedial
+                        </label>
+                      </div>
+
+                      <input
+                        type="text"
+                        list="rubric-presets"
+                        value={rNote}
+                        onChange={(e) => {
+                          setDirty(true);
+                          setNoteDraft({ ...noteDraft, [key]: e.target.value });
+                        }}
+                        placeholder="Catatan rubrik capaian..."
+                        className="w-full border rounded-xl px-3 py-1.5 text-xs bg-white"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
+
+          {nilaiView === "input" && (
           <div className="hidden md:block overflow-x-auto max-h-[500px]">
             <table className="w-full text-sm border-collapse">
               <thead className="sticky top-0 bg-slate-100 z-20">
@@ -1695,13 +2044,19 @@ export default function GuruPage() {
               </tbody>
             </table>
           </div>
+          )}
 
-          <button
-            onClick={saveAllScores}
-            className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2.5 rounded-xl text-sm"
-          >
-            <Save className="h-4 w-4" /> Simpan Semua Nilai Sekaligus
-          </button>
+          {nilaiView === "input" && (
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={saveAllScores}
+              className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold px-6 py-2.5 rounded-xl text-sm"
+            >
+              <Save className="h-4 w-4" />{" "}
+              {submitting ? "Menyimpan..." : "Simpan Semua Nilai Sekaligus"}
+            </button>
+          )}
         </div>
       )}
 
@@ -1767,7 +2122,7 @@ export default function GuruPage() {
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              await fetch("/api/guru", {
+              const res = await fetch("/api/guru", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -1777,6 +2132,10 @@ export default function GuruPage() {
                   category: editTopicModal.category,
                 }),
               });
+              if (!res.ok) {
+                showToast("Gagal memperbarui topik penilaian.");
+                return;
+              }
               setEditTopicModal(null);
               showToast("Topik penilaian diperbarui!");
               await load();

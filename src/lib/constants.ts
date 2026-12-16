@@ -79,3 +79,44 @@ export function getEkskulPredicateSuggestion(pct: number): string {
   if (pct >= 75) return "Baik";
   return "Cukup";
 }
+
+/**
+ * Rubrik 4 Interval KKTP sesuai Panduan Pembelajaran & Asesmen Kurikulum Merdeka (Kemendikdasmen).
+ */
+export const MINISTRY_RUBRIC_LEVELS = [
+  {
+    code: "SB",
+    predicate: "Sangat Baik",
+    rangeLabel: "90–100",
+    suggestedScore: 93,
+    description: "Sudah mencapai ketuntasan, menguasai materi secara mendalam dan layak pengayaan.",
+  },
+  {
+    code: "B",
+    predicate: "Baik",
+    rangeLabel: "75–89",
+    suggestedScore: 82,
+    description: "Sudah mencapai ketuntasan, menguasai kompetensi dengan baik.",
+  },
+  {
+    code: "C",
+    predicate: "Cukup",
+    rangeLabel: "61–74",
+    suggestedScore: 68,
+    description: "Belum mencapai ketuntasan, memerlukan remedial pada bagian tertentu.",
+  },
+  {
+    code: "PB",
+    predicate: "Perlu Bimbingan",
+    rangeLabel: "0–60",
+    suggestedScore: 55,
+    description: "Belum mencapai ketuntasan, memerlukan bimbingan menyeluruh pada konsep dasar.",
+  },
+] as const;
+
+export function getMinistryRubricByScore(score: number) {
+  if (score >= 90) return MINISTRY_RUBRIC_LEVELS[0];
+  if (score >= 75) return MINISTRY_RUBRIC_LEVELS[1];
+  if (score >= 61) return MINISTRY_RUBRIC_LEVELS[2];
+  return MINISTRY_RUBRIC_LEVELS[3];
+}
