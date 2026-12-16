@@ -28,3 +28,12 @@ select,
 textarea {
   color: #0f172a;
 }
+
+button,
+a {
+  touch-action: manipulation;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.98);
+}
