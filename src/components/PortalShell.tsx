@@ -137,6 +137,7 @@ export function PortalShell({ user, settings, children }: PortalShellProps) {
     "/bk",
     "/walikelas",
     "/guru-wali",
+    "/tatib",
   ].includes(pathname);
 
   useEffect(() => {
