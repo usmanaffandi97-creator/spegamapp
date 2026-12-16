@@ -50,19 +50,24 @@ export async function getSession() {
   const parsed = verifySessionToken(raw);
   if (!parsed) return null;
 
-  const user = await prisma.user.findUnique({
-    where: { id: parsed.userId },
-    include: {
-      roles: true,
-      teacher: true,
-      student: {
-        include: {
-          classroom: { include: { homeroomTeacher: true } },
-          guruWali: true,
+  const [user, settings] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: parsed.userId },
+      include: {
+        roles: true,
+        teacher: true,
+        student: {
+          include: {
+            classroom: { include: { homeroomTeacher: true } },
+            guruWali: true,
+          },
         },
       },
-    },
-  });
+    }),
+    prisma.schoolSettings.findUnique({
+      where: { id: "default" },
+    }),
+  ]);
 
   if (!user || !user.isActive) return null;
 
@@ -70,10 +75,6 @@ export async function getSession() {
   const activeRole = userRoles.includes(parsed.activeRole)
     ? parsed.activeRole
     : userRoles[0] ?? "SISWA";
-
-  const settings = await prisma.schoolSettings.findUnique({
-    where: { id: "default" },
-  });
 
   return {
     user,
