@@ -21,6 +21,7 @@ export async function POST(req: Request) {
 
   const res = NextResponse.json({
     ok: true,
+    token,
     activeRole: role,
     redirectTo: ROLE_HOME_PATH[role] ?? "/siswa",
   });

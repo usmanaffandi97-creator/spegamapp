@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import crypto from "crypto";
 import { prisma } from "./prisma";
 
@@ -37,7 +37,14 @@ export function verifySessionToken(token: string): SessionData | null {
 
 export async function getSession() {
   const cookieStore = await cookies();
-  const raw = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  let raw = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (!raw) {
+    const hdrs = await headers();
+    const authHeader = hdrs.get("authorization");
+    if (authHeader && authHeader.toLowerCase().startsWith("bearer ")) {
+      raw = authHeader.slice(7).trim();
+    }
+  }
   if (!raw) return null;
 
   const parsed = verifySessionToken(raw);
