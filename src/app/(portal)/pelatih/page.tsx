@@ -13,6 +13,7 @@ import {
   Search,
 } from "lucide-react";
 import { QrScannerModal } from "@/components/QrScannerModal";
+import { todayWib } from "@/lib/date";
 
 const MATERI_CHIPS = [
   "Latihan Rutin",
@@ -24,8 +25,10 @@ const MATERI_CHIPS = [
 
 export default function PelatihPage() {
   const [ekskuls, setEkskuls] = useState<any[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [accessError, setAccessError] = useState("");
   const [selectedId, setSelectedId] = useState("");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => todayWib());
   const [tab, setTab] = useState<"absen" | "antrean" | "predikat" | "prestasi" | "info">("absen");
   const [topic, setTopic] = useState("Latihan Rutin");
   const [isAdditional, setIsAdditional] = useState(false);
@@ -58,13 +61,23 @@ export default function PelatihPage() {
   }
 
   async function load() {
-    const res = await fetch(`/api/pelatih?date=${date}`);
-    if (res.ok) {
+    try {
+      const res = await fetch(`/api/pelatih?date=${date}`);
+      if (res.status === 401) {
+        window.location.href = "/";
+        return;
+      }
+      if (!res.ok) {
+        setAccessError("Peran aktif Anda saat ini tidak memiliki akses ke Portal Pelatih Ekskul.");
+        return;
+      }
       const json = await res.json();
       setEkskuls(json.extracurriculars || []);
       if (!selectedId && json.extracurriculars?.length > 0) {
         setSelectedId(json.extracurriculars[0].id);
       }
+    } finally {
+      setLoaded(true);
     }
   }
 
@@ -72,7 +85,7 @@ export default function PelatihPage() {
     load();
   }, [date]);
 
-  const active = ekskuls.find((e) => e.id === selectedId);
+  const active = ekskuls.find((e) => e.id === selectedId) || ekskuls[0];
 
   useEffect(() => {
     if (!active) return;
@@ -92,8 +105,29 @@ export default function PelatihPage() {
     setPredMap(initPred);
   }, [selectedId, date, ekskuls]);
 
-  if (!active && ekskuls.length === 0) {
+  if (!loaded) {
     return <div className="p-8 text-slate-500 text-sm">Memuat portal Pelatih Ekskul...</div>;
+  }
+
+  if (accessError) {
+    return (
+      <div className="bg-white rounded-3xl border border-slate-200 p-8 text-center text-rose-600 font-bold">
+        {accessError}
+      </div>
+    );
+  }
+
+  if (!active || ekskuls.length === 0) {
+    return (
+      <div className="bg-white rounded-3xl border border-slate-200 p-8 text-center space-y-2">
+        <p className="font-bold text-base text-slate-900">
+          Belum Ada Ekstrakurikuler yang Anda Ampu
+        </p>
+        <p className="text-xs text-slate-500">
+          Hubungi Administrator atau Koordinator Ekskul untuk menugaskan Anda sebagai pembina/pelatih ekstrakurikuler.
+        </p>
+      </div>
+    );
   }
 
   const activeMembers = (active?.members || []).filter((m: any) => m.status === "AKTIF");
