@@ -14,5 +14,14 @@ export async function GET() {
       roles: session.roles,
       activeRole: session.activeRole,
     },
+    roles: session.roles,
+    activeRole: session.activeRole,
+    settings: session.settings
+      ? {
+          schoolName: session.settings.schoolName,
+          academicYear: session.settings.academicYear,
+          semester: session.settings.semester,
+        }
+      : null,
   });
 }
