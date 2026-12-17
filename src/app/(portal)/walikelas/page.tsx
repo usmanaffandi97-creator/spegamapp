@@ -436,10 +436,15 @@ export default function WaliKelasPage() {
                         <p className="text-xs text-slate-600">
                           Presensi: H {h} • S {s} • I {i} • A {al} | Ekskul:{" "}
                           {st.ekskulMembers
-                            .map(
-                              (m: any) =>
-                                `${m.extracurricular.name} (${m.finalPredicate || "Belum dinilai"})`
-                            )
+                            .map((m: any) => {
+                              const exAtt = (st.ekskulAttendance || []).filter(
+                                (ea: any) => ea.extracurricularId === m.extracurricularId
+                              );
+                              const exHadir = exAtt.filter((ea: any) => ea.status === "HADIR").length;
+                              const exAlpa = exAtt.filter((ea: any) => ea.status === "ALPA").length;
+                              const pct = exAtt.length > 0 ? Math.round((exHadir / exAtt.length) * 100) : 100;
+                              return `${m.extracurricular.name} (${m.finalPredicate || "Belum dinilai"} • Hadir ${exHadir}/${exAtt.length} / ${pct}%${exAlpa > 0 ? `, Alpa ${exAlpa}` : ""})`;
+                            })
                             .join(", ") || "Belum memilih"}
                         </p>
                       </div>

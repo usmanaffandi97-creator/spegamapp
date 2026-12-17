@@ -27,6 +27,9 @@ export async function GET() {
             where: { status: "AKTIF" },
             include: { extracurricular: true },
           },
+          ekskulAttendance: {
+            include: { extracurricular: { select: { id: true, name: true } } },
+          },
           violations: { where: { isCancelled: false }, orderBy: { date: "desc" } },
           counselings: { select: { status: true } },
           scores: {
