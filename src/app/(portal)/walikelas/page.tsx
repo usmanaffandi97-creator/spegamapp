@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PdfPreviewModal } from "@/components/PdfPreviewModal";
 import {
   CheckCircle2,
   KeyRound,
@@ -30,6 +31,7 @@ const HOMEROOM_NOTE_CHIPS = [
 ];
 
 export default function WaliKelasPage() {
+  const [pdfPreview, setPdfPreview] = useState<{ pdfUrl: string; xlsxUrl?: string; title: string } | null>(null);
   const [data, setData] = useState<any>(null);
   const [tab, setTab] = useState<"beranda" | "siswa">("beranda");
   const [accessError, setAccessError] = useState("");
@@ -353,12 +355,19 @@ export default function WaliKelasPage() {
                 >
                   <FileSpreadsheet className="h-3.5 w-3.5" /> Rekap (.XLSX)
                 </a>
-                <a
-                  href={`/api/walikelas/export?classroomId=${cls.id}&format=pdf`}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPdfPreview({
+                      pdfUrl: `/api/walikelas/export?classroomId=${cls.id}&format=pdf`,
+                      xlsxUrl: `/api/walikelas/export?classroomId=${cls.id}&format=xlsx`,
+                      title: `Pratinjau Rekap Wali Kelas ${cls.name}`,
+                    })
+                  }
                   className="bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-1.5"
                 >
-                  <FileDown className="h-3.5 w-3.5" /> Rekap (.PDF)
-                </a>
+                  <FileDown className="h-3.5 w-3.5" /> Preview & Cetak (.PDF)
+                </button>
               </div>
             </div>
 
@@ -841,6 +850,12 @@ export default function WaliKelasPage() {
           { id: "beranda", label: "Beranda", icon: Home },
           { id: "siswa", label: "Daftar Siswa", icon: Users },
         ]}
+      />
+      <PdfPreviewModal
+        pdfUrl={pdfPreview?.pdfUrl || null}
+        xlsxUrl={pdfPreview?.xlsxUrl}
+        title={pdfPreview?.title}
+        onClose={() => setPdfPreview(null)}
       />
     </div>
   );

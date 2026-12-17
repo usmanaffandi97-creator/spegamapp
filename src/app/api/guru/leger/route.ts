@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
-import ExcelJS from "exceljs";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import {
+  buildKedinasanExcel,
+  drawKedinasanPdfHeader,
+  drawKedinasanPdfSignature,
+  pdfDisposition,
+} from "@/lib/kedinasanExport";
 
 export async function GET(req: Request) {
   const session = await getSession();
@@ -15,6 +20,7 @@ export async function GET(req: Request) {
   const assignmentId = searchParams.get("assignmentId");
   const format = (searchParams.get("format") || "xlsx").toLowerCase();
   const mode = (searchParams.get("mode") || "lengkap").toLowerCase();
+  const isPreview = searchParams.get("preview") === "1";
 
   if (!assignmentId) {
     return NextResponse.json({ error: "assignmentId wajib diisi" }, { status: 400 });
@@ -150,23 +156,17 @@ export async function GET(req: Request) {
 
   if (format === "pdf") {
     const doc = new jsPDF({ orientation: "landscape" });
-    doc.setFontSize(13);
-    doc.text(settings?.schoolName || "SMP TERPADU", 14, 14);
-    doc.setFontSize(11);
-    doc.text(
-      `${isRingkas ? "LEGER RINGKAS RAPOR" : "LEGER NILAI & SIKAP"} — ${assignment.subject.name} (Kelas ${assignment.classroom.name})`,
-      14,
-      21
-    );
-    doc.setFontSize(9);
-    doc.text(
-      `Guru: ${assignment.teacher.name} | KKM: ${assignment.subject.kkm} | TA: ${settings?.academicYear} (${settings?.semester})`,
-      14,
-      27
-    );
+    const startY = drawKedinasanPdfHeader(doc, {
+      settings,
+      title: `${isRingkas ? "LEGER RINGKAS RAPOR" : "LEGER NILAI & SIKAP"} — ${assignment.subject.name}`,
+      subtitle: `Kelas ${assignment.classroom.name} • TA ${settings?.academicYear || "-"} (${settings?.semester || "-"})`,
+      metaLine: `Guru Pengampu: ${assignment.teacher.name} (NIP. ${assignment.teacher.nip || "-"}) • KKM: ${assignment.subject.kkm}`,
+    });
 
     autoTable(doc, {
-      startY: 32,
+      startY,
+      theme: "grid",
+      headStyles: { fillColor: [6, 95, 70], textColor: 255, fontStyle: "bold" },
       head: [
         isRingkas
           ? ["No", "NIS", "Nama Siswa", "Formatif", "Sumatif", "Nilai Akhir", "Status", "Sikap"]
@@ -193,57 +193,64 @@ export async function GET(req: Request) {
               r.sikap,
             ]
       ),
+      styles: { fontSize: 8 },
+    });
+
+    drawKedinasanPdfSignature(doc, {
+      settings,
+      signerRole: "Guru Mata Pelajaran",
+      signerName: assignment.teacher.name,
+      signerNip: assignment.teacher.nip,
     });
 
     return new NextResponse(Buffer.from(doc.output("arraybuffer")), {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${fileBase}.pdf"`,
+        "Content-Disposition": pdfDisposition(`${fileBase}.pdf`, isPreview),
       },
     });
   }
 
-  const workbook = new ExcelJS.Workbook();
-  const sheet = workbook.addWorksheet(isRingkas ? "Leger Ringkas Rapor" : "Leger Nilai & Sikap");
-  sheet.addRow([settings?.schoolName || "SMP TERPADU"]);
-  sheet.addRow([`${isRingkas ? "LEGER RINGKAS RAPOR" : "LEGER NILAI & SIKAP"} - ${assignment.subject.name} (${assignment.classroom.name})`]);
-  sheet.addRow([`Guru: ${assignment.teacher.name}`, `KKM: ${assignment.subject.kkm}`, `Semester: ${settings?.semester}`]);
-  sheet.addRow([]);
+  const excelHeaders = isRingkas
+    ? ["No", "NIS", "Nama Siswa", "Rata-rata Formatif", "Rata-rata Sumatif", "Nilai Akhir", "Status KKM", "Predikat Sikap"]
+    : [
+        "No",
+        "NIS",
+        "Nama Siswa",
+        ...topics.map((t) => `${t.title} (${t.category})`),
+        "Nilai Akhir",
+        "Status KKM",
+        "Predikat Sikap",
+        "Catatan Sikap",
+      ];
 
-  const headerRow = sheet.addRow(
+  const excelRows = rows.map((r) =>
     isRingkas
-      ? ["No", "NIS", "Nama Siswa", "Rata-rata Formatif", "Rata-rata Sumatif", "Nilai Akhir", "Status KKM", "Predikat Sikap"]
+      ? [r.no, r.nis, r.nama, r.formativeAvg, r.sumativeAvg, r.rataRata, r.statusKkm, r.sikap]
       : [
-          "No",
-          "NIS",
-          "Nama Siswa",
-          ...topics.map((t) => `${t.title} (${t.category})`),
-          "Nilai Akhir",
-          "Status KKM",
-          "Predikat Sikap",
-          "Catatan Sikap",
+          r.no,
+          r.nis,
+          r.nama,
+          ...r.topicScores,
+          r.rataRata,
+          r.statusKkm,
+          r.sikap,
+          r.catatanSikap,
         ]
   );
-  headerRow.font = { bold: true };
 
-  rows.forEach((r) => {
-    sheet.addRow(
-      isRingkas
-        ? [r.no, r.nis, r.nama, r.formativeAvg, r.sumativeAvg, r.rataRata, r.statusKkm, r.sikap]
-        : [
-            r.no,
-            r.nis,
-            r.nama,
-            ...r.topicScores,
-            r.rataRata,
-            r.statusKkm,
-            r.sikap,
-            r.catatanSikap,
-          ]
-    );
+  const buffer = await buildKedinasanExcel({
+    settings,
+    sheetName: isRingkas ? "Leger Ringkas Rapor" : "Leger Nilai & Sikap",
+    title: `${isRingkas ? "LEGER RINGKAS RAPOR" : "LEGER NILAI & SIKAP"} - ${assignment.subject.name} (${assignment.classroom.name})`,
+    subtitle: `Guru: ${assignment.teacher.name} • KKM: ${assignment.subject.kkm} • TA ${settings?.academicYear || "-"} (${settings?.semester || "-"})`,
+    headers: excelHeaders,
+    rows: excelRows,
+    signerRole: "Guru Mata Pelajaran",
+    signerName: assignment.teacher.name,
+    signerNip: assignment.teacher.nip,
   });
 
-  const buffer = await workbook.xlsx.writeBuffer();
   return new NextResponse(Buffer.from(buffer), {
     headers: {
       "Content-Type":

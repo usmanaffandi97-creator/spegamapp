@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
-import ExcelJS from "exceljs";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import {
+  buildKedinasanExcel,
+  drawKedinasanPdfHeader,
+  drawKedinasanPdfSignature,
+  pdfDisposition,
+} from "@/lib/kedinasanExport";
 
 export async function GET(req: Request) {
   const session = await getSession();
@@ -12,6 +17,7 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const extracurricularId = searchParams.get("extracurricularId");
   const format = (searchParams.get("format") || "pdf").toLowerCase();
+  const isPreview = searchParams.get("preview") === "1";
 
   if (!extracurricularId) {
     return NextResponse.json({ error: "extracurricularId wajib diisi" }, { status: 400 });
@@ -60,17 +66,17 @@ export async function GET(req: Request) {
   const fileBase = `Presensi_Ekskul_${ex.name.replace(/\s+/g, "_")}`;
 
   if (format === "xlsx") {
-    const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet("Presensi Ekskul");
-    ws.addRow([settings?.schoolName || "SMP TERPADU"]);
-    ws.addRow([`DAFTAR HADIR & PREDIKAT EKSKUL ${ex.name.toUpperCase()}`]);
-    ws.addRow([`Pelatih: ${ex.coach?.name || "-"} | Jadwal: ${ex.scheduleDay} ${ex.scheduleTime}`]);
-    ws.addRow([]);
-    const hdr = ws.addRow(["No", "NIS", "Nama Siswa", "Kelas", ...dates, "Predikat Rapor"]);
-    hdr.font = { bold: true };
-    rows.forEach((r) => ws.addRow([r.no, r.nis, r.nama, r.kelas, ...r.statuses, r.predikat]));
-
-    const buf = await wb.xlsx.writeBuffer();
+    const buf = await buildKedinasanExcel({
+      settings,
+      sheetName: "Presensi Ekskul",
+      title: `DAFTAR HADIR & PREDIKAT EKSKUL ${ex.name.toUpperCase()}`,
+      subtitle: `Pelatih: ${ex.coach?.name || "-"} • Jadwal: ${ex.scheduleDay} ${ex.scheduleTime}`,
+      headers: ["No", "NIS", "Nama Siswa", "Kelas", ...dates, "Predikat Rapor"],
+      rows: rows.map((r) => [r.no, r.nis, r.nama, r.kelas, ...r.statuses, r.predikat]),
+      signerRole: "Pelatih Ekstrakurikuler",
+      signerName: ex.coach?.name || "-",
+      signerNip: ex.coach?.nip,
+    });
     return new NextResponse(Buffer.from(buf), {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -79,21 +85,18 @@ export async function GET(req: Request) {
     });
   }
 
-  // PDF Matriks dengan TTD masing-masing siswa, TTD Pelatih, & Mengetahui Koordinator Ekskul
   const doc = new jsPDF({ orientation: "landscape" });
-  doc.setFontSize(13);
-  doc.text(settings?.schoolName || "SMP TERPADU", 14, 14);
-  doc.setFontSize(11);
-  doc.text(`DAFTAR HADIR EKSTRAKURIKULER: ${ex.name.toUpperCase()}`, 14, 21);
-  doc.setFontSize(9);
-  doc.text(
-    `Pelatih: ${ex.coach?.name || "-"} | Jadwal: ${ex.scheduleDay}, ${ex.scheduleTime} | TA: ${settings?.academicYear}`,
-    14,
-    27
-  );
+  const startY = drawKedinasanPdfHeader(doc, {
+    settings,
+    title: `DAFTAR HADIR EKSTRAKURIKULER ${ex.name.toUpperCase()}`,
+    subtitle: `Tahun Ajaran ${settings?.academicYear || "-"} • Semester ${settings?.semester || "-"}`,
+    metaLine: `Pelatih: ${ex.coach?.name || "-"} • Jadwal: ${ex.scheduleDay}, ${ex.scheduleTime}`,
+  });
 
   autoTable(doc, {
-    startY: 32,
+    startY,
+    theme: "grid",
+    headStyles: { fillColor: [6, 95, 70], textColor: 255, fontStyle: "bold" },
     head: [["No", "Nama Siswa", "Kelas", ...dates.map((d) => d.slice(5)), "Predikat", "TTD Siswa"]],
     body: rows.map((r) => [
       r.no,
@@ -103,21 +106,20 @@ export async function GET(req: Request) {
       r.predikat,
       `${r.no}. ............`,
     ]),
+    styles: { fontSize: 8.5 },
   });
 
-  const finalY = (doc as any).lastAutoTable?.finalY ? (doc as any).lastAutoTable.finalY + 14 : 150;
-  doc.setFontSize(10);
-  doc.text("Mengetahui,", 25, finalY);
-  doc.text("Koordinator Ekskul", 25, finalY + 6);
-  doc.text("______________________", 25, finalY + 26);
-
-  doc.text("Pelatih Ekstrakurikuler,", 210, finalY + 6);
-  doc.text(ex.coach?.name || "______________________", 210, finalY + 26);
+  drawKedinasanPdfSignature(doc, {
+    settings,
+    signerRole: "Pelatih Ekstrakurikuler",
+    signerName: ex.coach?.name || "-",
+    signerNip: ex.coach?.nip,
+  });
 
   return new NextResponse(Buffer.from(doc.output("arraybuffer")), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="${fileBase}.pdf"`,
+      "Content-Disposition": pdfDisposition(`${fileBase}.pdf`, isPreview),
     },
   });
 }

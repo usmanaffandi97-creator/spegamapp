@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PdfPreviewModal } from "@/components/PdfPreviewModal";
 import {
   Trophy,
   Camera,
@@ -24,6 +25,7 @@ const MATERI_CHIPS = [
 ];
 
 export default function PelatihPage() {
+  const [pdfPreview, setPdfPreview] = useState<{ pdfUrl: string; xlsxUrl?: string; title: string } | null>(null);
   const [ekskuls, setEkskuls] = useState<any[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [accessError, setAccessError] = useState("");
@@ -250,12 +252,19 @@ export default function PelatihPage() {
               >
                 <Camera className="h-4 w-4" /> Scan QR Beruntun
               </button>
-              <a
-                href={`/api/pelatih/export?extracurricularId=${active.id}&format=pdf`}
+              <button
+                type="button"
+                onClick={() =>
+                  setPdfPreview({
+                    pdfUrl: `/api/pelatih/export?extracurricularId=${active.id}&format=pdf`,
+                    xlsxUrl: `/api/pelatih/export?extracurricularId=${active.id}&format=xlsx`,
+                    title: `Pratinjau Presensi Ekskul ${active.name}`,
+                  })
+                }
                 className="flex items-center gap-1.5 bg-rose-600 text-white text-xs font-bold px-3.5 py-2 rounded-xl"
               >
-                <FileDown className="h-4 w-4" /> Cetak Presensi PDF
-              </a>
+                <FileDown className="h-4 w-4" /> Preview & Cetak PDF
+              </button>
               <a
                 href={`/api/pelatih/export?extracurricularId=${active.id}&format=xlsx`}
                 className="flex items-center gap-1.5 bg-emerald-600 text-white text-xs font-bold px-3.5 py-2 rounded-xl"
@@ -769,6 +778,12 @@ export default function PelatihPage() {
             showToast("Siswa bukan anggota aktif ekskul ini.");
           }
         }}
+      />
+      <PdfPreviewModal
+        pdfUrl={pdfPreview?.pdfUrl || null}
+        xlsxUrl={pdfPreview?.xlsxUrl}
+        title={pdfPreview?.title}
+        onClose={() => setPdfPreview(null)}
       />
     </div>
   );

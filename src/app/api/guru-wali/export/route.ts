@@ -2,9 +2,14 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { HABIT_7_ITEMS } from "@/lib/constants";
-import ExcelJS from "exceljs";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import {
+  buildKedinasanExcel,
+  drawKedinasanPdfHeader,
+  drawKedinasanPdfSignature,
+  pdfDisposition,
+} from "@/lib/kedinasanExport";
 
 export async function GET(req: Request) {
   const session = await getSession();
@@ -14,6 +19,7 @@ export async function GET(req: Request) {
 
   const { searchParams } = new URL(req.url);
   const format = (searchParams.get("format") || "pdf").toLowerCase();
+  const isPreview = searchParams.get("preview") === "1";
 
   const [mentees, settings] = await Promise.all([
     prisma.student.findMany({
@@ -49,27 +55,35 @@ export async function GET(req: Request) {
   });
 
   if (format === "xlsx") {
-    const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet("Laporan 7 Kebiasaan");
-    ws.addRow([settings?.schoolName || "SMP TERPADU"]);
-    ws.addRow([`LAPORAN BIMBINGAN 7 KEBIASAAN ANAK HEBAT`]);
-    ws.addRow([`Guru Wali: ${session.user.teacher.name}`]);
-    ws.addRow([]);
-    const hdr = ws.addRow([
-      "No",
-      "NIS",
-      "Nama Siswa",
-      "Kelas",
-      "Jurnal Terisi",
-      "Keaktifan",
-      "Predikat",
-      "Catatan Terakhir",
-    ]);
-    hdr.font = { bold: true };
-    rows.forEach((r) =>
-      ws.addRow([r.no, r.nis, r.nama, r.kelas, r.hariTerisi, r.persentase, r.predikat, r.catatan])
-    );
-    const buf = await wb.xlsx.writeBuffer();
+    const buf = await buildKedinasanExcel({
+      settings,
+      sheetName: "Laporan 7 Kebiasaan",
+      title: "LAPORAN BIMBINGAN 7 KEBIASAAN ANAK HEBAT",
+      subtitle: `Guru Wali: ${session.user.teacher.name} • TA ${settings?.academicYear || "-"} (${settings?.semester || "-"})`,
+      headers: [
+        "No",
+        "NIS",
+        "Nama Siswa",
+        "Kelas",
+        "Jurnal Terisi",
+        "Keaktifan",
+        "Predikat",
+        "Catatan Terakhir",
+      ],
+      rows: rows.map((r) => [
+        r.no,
+        r.nis,
+        r.nama,
+        r.kelas,
+        r.hariTerisi,
+        r.persentase,
+        r.predikat,
+        r.catatan,
+      ]),
+      signerRole: "Guru Wali",
+      signerName: session.user.teacher.name,
+      signerNip: session.user.teacher.nip,
+    });
     return new NextResponse(Buffer.from(buf), {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -79,14 +93,16 @@ export async function GET(req: Request) {
   }
 
   const doc = new jsPDF();
-  doc.setFontSize(13);
-  doc.text(settings?.schoolName || "SMP TERPADU", 14, 15);
-  doc.setFontSize(11);
-  doc.text("LAPORAN BIMBINGAN 7 KEBIASAAN ANAK HEBAT", 14, 22);
-  doc.setFontSize(9);
-  doc.text(`Guru Wali: ${session.user.teacher.name} | TA ${settings?.academicYear}`, 14, 28);
+  const startY = drawKedinasanPdfHeader(doc, {
+    settings,
+    title: "LAPORAN BIMBINGAN 7 KEBIASAAN ANAK HEBAT",
+    subtitle: `Tahun Ajaran ${settings?.academicYear || "-"} • Semester ${settings?.semester || "-"}`,
+    metaLine: `Guru Wali: ${session.user.teacher.name} (NIP. ${session.user.teacher.nip || "-"})`,
+  });
   autoTable(doc, {
-    startY: 34,
+    startY,
+    theme: "grid",
+    headStyles: { fillColor: [6, 95, 70], textColor: 255, fontStyle: "bold" },
     head: [["No", "Nama Siswa", "Kelas", "Terisi", "Keaktifan", "Predikat", "Catatan"]],
     body: rows.map((r) => [
       r.no,
@@ -97,11 +113,18 @@ export async function GET(req: Request) {
       r.predikat,
       r.catatan,
     ]),
+    styles: { fontSize: 8.5 },
+  });
+  drawKedinasanPdfSignature(doc, {
+    settings,
+    signerRole: "Guru Wali",
+    signerName: session.user.teacher.name,
+    signerNip: session.user.teacher.nip,
   });
   return new NextResponse(Buffer.from(doc.output("arraybuffer")), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="Laporan_7_Kebiasaan_GuruWali.pdf"`,
+      "Content-Disposition": pdfDisposition("Laporan_7_Kebiasaan_GuruWali.pdf", isPreview),
     },
   });
 }

@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
-import ExcelJS from "exceljs";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import {
+  buildKedinasanExcel,
+  drawKedinasanPdfHeader,
+  drawKedinasanPdfSignature,
+  pdfDisposition,
+} from "@/lib/kedinasanExport";
 
 export async function GET(req: Request) {
   const session = await getSession();
@@ -14,6 +19,7 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const classroomId = searchParams.get("classroomId");
   const format = (searchParams.get("format") || "xlsx").toLowerCase();
+  const isPreview = searchParams.get("preview") === "1";
 
   const [settings, classroom] = await Promise.all([
     prisma.schoolSettings.findUnique({ where: { id: "default" } }),
@@ -68,17 +74,17 @@ export async function GET(req: Request) {
 
   if (format === "pdf") {
     const doc = new jsPDF({ orientation: "landscape" });
-    doc.setFontSize(13);
-    doc.text(`${settings?.schoolName || "SMP Negeri"} — Rekap Wali Kelas ${classroom.name}`, 14, 15);
-    doc.setFontSize(9.5);
-    doc.text(
-      `Wali Kelas: ${session.user.teacher.name} • TA ${settings?.academicYear || "-"} (${settings?.semester || "-"})`,
-      14,
-      22
-    );
+    const startY = drawKedinasanPdfHeader(doc, {
+      settings,
+      title: `REKAPITULASI WALI KELAS ${classroom.name}`,
+      subtitle: `Tahun Ajaran ${settings?.academicYear || "-"} • Semester ${settings?.semester || "-"}`,
+      metaLine: `Wali Kelas: ${session.user.teacher.name} (NIP. ${session.user.teacher.nip || "-"})`,
+    });
 
     autoTable(doc, {
-      startY: 28,
+      startY,
+      theme: "grid",
+      headStyles: { fillColor: [6, 95, 70], textColor: 255, fontStyle: "bold" },
       head: [
         [
           "No",
@@ -110,35 +116,58 @@ export async function GET(req: Request) {
       styles: { fontSize: 8 },
     });
 
+    drawKedinasanPdfSignature(doc, {
+      settings,
+      signerRole: `Wali Kelas ${classroom.name}`,
+      signerName: session.user.teacher.name,
+      signerNip: session.user.teacher.nip,
+    });
+
     const buf = Buffer.from(doc.output("arraybuffer"));
     return new NextResponse(buf, {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="Rekap_WaliKelas_${classroom.name}.pdf"`,
+        "Content-Disposition": pdfDisposition(`Rekap_WaliKelas_${classroom.name}.pdf`, isPreview),
       },
     });
   }
 
-  const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet(`Kelas ${classroom.name}`);
-  ws.addRow([
-    "No",
-    "NIS",
-    "Nama Siswa",
-    "Hadir",
-    "Sakit",
-    "Izin",
-    "Alpa",
-    "Ekstrakurikuler & Predikat",
-    "Poin Ketertiban",
-    "Validasi Presensi Rapor",
-    "Catatan Perkembangan Siswa (Rapor)",
-  ]);
-  rows.forEach((r) => {
-    ws.addRow([r.no, r.nis, r.name, r.h, r.s, r.i, r.al, r.ekskul, r.poin, r.validasi, r.catatan]);
+  const buf = await buildKedinasanExcel({
+    settings,
+    sheetName: `Kelas ${classroom.name}`,
+    title: `REKAPITULASI WALI KELAS ${classroom.name}`,
+    subtitle: `Wali Kelas: ${session.user.teacher.name} • TA ${settings?.academicYear || "-"} (${settings?.semester || "-"})`,
+    headers: [
+      "No",
+      "NIS",
+      "Nama Siswa",
+      "Hadir",
+      "Sakit",
+      "Izin",
+      "Alpa",
+      "Ekstrakurikuler & Predikat",
+      "Poin Ketertiban",
+      "Validasi Presensi Rapor",
+      "Catatan Perkembangan Siswa (Rapor)",
+    ],
+    rows: rows.map((r) => [
+      r.no,
+      r.nis,
+      r.name,
+      r.h,
+      r.s,
+      r.i,
+      r.al,
+      r.ekskul,
+      r.poin,
+      r.validasi,
+      r.catatan,
+    ]),
+    signerRole: `Wali Kelas ${classroom.name}`,
+    signerName: session.user.teacher.name,
+    signerNip: session.user.teacher.nip,
   });
 
-  const buf = await wb.xlsx.writeBuffer();
   return new NextResponse(buf as ArrayBuffer, {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

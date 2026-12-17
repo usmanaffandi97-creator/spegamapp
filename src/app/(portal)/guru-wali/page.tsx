@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PdfPreviewModal } from "@/components/PdfPreviewModal";
 import {
   Home,
   Users,
@@ -24,6 +25,7 @@ const WEEKLY_NOTE_CHIPS = [
 ];
 
 export default function GuruWaliPage() {
+  const [pdfPreview, setPdfPreview] = useState<{ pdfUrl: string; xlsxUrl?: string; title: string } | null>(null);
   const [data, setData] = useState<any>(null);
   const [tab, setTab] = useState<"beranda" | "binaan" | "laporan">("beranda");
   const [search, setSearch] = useState("");
@@ -298,12 +300,19 @@ export default function GuruWaliPage() {
               >
                 Laporan .XLSX
               </a>
-              <a
-                href="/api/guru-wali/export?format=pdf"
+              <button
+                type="button"
+                onClick={() =>
+                  setPdfPreview({
+                    pdfUrl: "/api/guru-wali/export?format=pdf",
+                    xlsxUrl: "/api/guru-wali/export?format=xlsx",
+                    title: "Pratinjau Laporan 7 Kebiasaan Guru Wali",
+                  })
+                }
                 className="bg-slate-900 text-white text-xs font-bold px-3.5 py-2 rounded-xl"
               >
-                Laporan .PDF
-              </a>
+                Preview & Cetak .PDF
+              </button>
             </div>
           </div>
 
@@ -496,12 +505,19 @@ export default function GuruWaliPage() {
               >
                 <FileSpreadsheet className="h-4 w-4" /> Unduh Laporan (.XLSX)
               </a>
-              <a
-                href="/api/guru-wali/export?format=pdf"
+              <button
+                type="button"
+                onClick={() =>
+                  setPdfPreview({
+                    pdfUrl: "/api/guru-wali/export?format=pdf",
+                    xlsxUrl: "/api/guru-wali/export?format=xlsx",
+                    title: "Pratinjau Laporan 7 Kebiasaan Guru Wali",
+                  })
+                }
                 className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-4 py-2 rounded-xl flex items-center gap-1.5"
               >
-                <FileDown className="h-4 w-4" /> Unduh Laporan (.PDF)
-              </a>
+                <FileDown className="h-4 w-4" /> Preview & Cetak (.PDF)
+              </button>
             </div>
           </div>
 
@@ -607,6 +623,12 @@ export default function GuruWaliPage() {
           { id: "binaan", label: "Siswa Binaan", icon: Users },
           { id: "laporan", label: "Laporan 2 JP", icon: FileSpreadsheet },
         ]}
+      />
+      <PdfPreviewModal
+        pdfUrl={pdfPreview?.pdfUrl || null}
+        xlsxUrl={pdfPreview?.xlsxUrl}
+        title={pdfPreview?.title}
+        onClose={() => setPdfPreview(null)}
       />
     </div>
   );

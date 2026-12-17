@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
-import ExcelJS from "exceljs";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import {
+  buildKedinasanExcel,
+  drawKedinasanPdfHeader,
+  drawKedinasanPdfSignature,
+  pdfDisposition,
+} from "@/lib/kedinasanExport";
 
 export async function GET(req: Request) {
   const session = await getSession();
@@ -12,6 +17,7 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const assignmentId = searchParams.get("assignmentId");
   const format = (searchParams.get("format") || "xlsx").toLowerCase();
+  const isPreview = searchParams.get("preview") === "1";
 
   if (!assignmentId) {
     return NextResponse.json({ error: "assignmentId wajib diisi" }, { status: 400 });
@@ -53,40 +59,46 @@ export async function GET(req: Request) {
 
   if (format === "pdf") {
     const doc = new jsPDF();
-    doc.setFontSize(13);
-    doc.text(settings?.schoolName || "SMP TERPADU", 14, 15);
-    doc.setFontSize(11);
-    doc.text(
-      `REKAP PRESENSI KBM — ${assignment.subject.name} (Kelas ${assignment.classroom.name})`,
-      14,
-      22
-    );
-    doc.setFontSize(9);
-    doc.text(`Guru: ${assignment.teacher.name} | TA ${settings?.academicYear}`, 14, 28);
+    const startY = drawKedinasanPdfHeader(doc, {
+      settings,
+      title: `REKAP PRESENSI KBM — ${assignment.subject.name}`,
+      subtitle: `Kelas ${assignment.classroom.name} • TA ${settings?.academicYear || "-"} (${settings?.semester || "-"})`,
+      metaLine: `Guru Pengampu: ${assignment.teacher.name} (NIP. ${assignment.teacher.nip || "-"})`,
+    });
     autoTable(doc, {
-      startY: 34,
+      startY,
+      theme: "grid",
+      headStyles: { fillColor: [6, 95, 70], textColor: 255, fontStyle: "bold" },
       head: [["No", "NIS", "Nama Siswa", "Hadir", "Sakit", "Izin", "Alpa", "Total", "% Hadir"]],
       body: rows.map((r) => [r.no, r.nis, r.nama, r.hadir, r.sakit, r.izin, r.alpa, r.total, r.pct]),
+      styles: { fontSize: 8.5 },
+    });
+    drawKedinasanPdfSignature(doc, {
+      settings,
+      signerRole: "Guru Mata Pelajaran",
+      signerName: assignment.teacher.name,
+      signerNip: assignment.teacher.nip,
     });
     return new NextResponse(Buffer.from(doc.output("arraybuffer")), {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${fileBase}.pdf"`,
+        "Content-Disposition": pdfDisposition(`${fileBase}.pdf`, isPreview),
       },
     });
   }
 
-  const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet("Rekap Presensi KBM");
-  ws.addRow([settings?.schoolName || "SMP TERPADU"]);
-  ws.addRow([`REKAP PRESENSI KBM - ${assignment.subject.name} (${assignment.classroom.name})`]);
-  ws.addRow([`Guru: ${assignment.teacher.name}`]);
-  ws.addRow([]);
-  const hdr = ws.addRow(["No", "NIS", "Nama Siswa", "Hadir", "Sakit", "Izin", "Alpa", "Total", "% Hadir"]);
-  hdr.font = { bold: true };
-  rows.forEach((r) => ws.addRow([r.no, r.nis, r.nama, r.hadir, r.sakit, r.izin, r.alpa, r.total, r.pct]));
+  const buf = await buildKedinasanExcel({
+    settings,
+    sheetName: "Rekap Presensi KBM",
+    title: `REKAP PRESENSI KBM - ${assignment.subject.name} (${assignment.classroom.name})`,
+    subtitle: `Guru: ${assignment.teacher.name} • TA ${settings?.academicYear || "-"} (${settings?.semester || "-"})`,
+    headers: ["No", "NIS", "Nama Siswa", "Hadir", "Sakit", "Izin", "Alpa", "Total", "% Hadir"],
+    rows: rows.map((r) => [r.no, r.nis, r.nama, r.hadir, r.sakit, r.izin, r.alpa, r.total, r.pct]),
+    signerRole: "Guru Mata Pelajaran",
+    signerName: assignment.teacher.name,
+    signerNip: assignment.teacher.nip,
+  });
 
-  const buf = await wb.xlsx.writeBuffer();
   return new NextResponse(Buffer.from(buf), {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

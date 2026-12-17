@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
-import ExcelJS from "exceljs";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import {
+  buildKedinasanExcel,
+  drawKedinasanPdfHeader,
+  drawKedinasanPdfSignature,
+  pdfDisposition,
+} from "@/lib/kedinasanExport";
 
 export async function GET(req: Request) {
   const session = await getSession();
@@ -13,6 +18,7 @@ export async function GET(req: Request) {
 
   const { searchParams } = new URL(req.url);
   const format = (searchParams.get("format") || "xlsx").toLowerCase();
+  const isPreview = searchParams.get("preview") === "1";
 
   const [settings, ekskuls] = await Promise.all([
     prisma.schoolSettings.findUnique({ where: { id: "default" } }),
@@ -45,17 +51,17 @@ export async function GET(req: Request) {
 
   if (format === "pdf") {
     const doc = new jsPDF({ orientation: "landscape" });
-    doc.setFontSize(13);
-    doc.text(settings?.schoolName || "SMP Negeri", 14, 15);
-    doc.setFontSize(10);
-    doc.text(
-      `REKAP EKSTRAKURIKULER SEKOLAH — TA ${settings?.academicYear || "-"} (${settings?.semester || "-"})`,
-      14,
-      22
-    );
+    const startY = drawKedinasanPdfHeader(doc, {
+      settings,
+      title: "REKAPITULASI EKSTRAKURIKULER SEKOLAH",
+      subtitle: `Tahun Ajaran ${settings?.academicYear || "-"} • Semester ${settings?.semester || "-"}`,
+      metaLine: `Koordinator Ekstrakurikuler: ${session.user.fullName}`,
+    });
 
     autoTable(doc, {
-      startY: 28,
+      startY,
+      theme: "grid",
+      headStyles: { fillColor: [6, 95, 70], textColor: 255, fontStyle: "bold" },
       head: [
         [
           "No",
@@ -83,30 +89,39 @@ export async function GET(req: Request) {
       styles: { fontSize: 8.5 },
     });
 
+    drawKedinasanPdfSignature(doc, {
+      settings,
+      signerRole: "Koordinator Ekstrakurikuler",
+      signerName: session.user.fullName,
+      signerNip: session.user.teacher?.nip,
+    });
+
     const buf = Buffer.from(doc.output("arraybuffer"));
     return new NextResponse(buf, {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": 'attachment; filename="Rekap_Ekskul_Sekolah.pdf"',
+        "Content-Disposition": pdfDisposition("Rekap_Ekskul_Sekolah.pdf", isPreview),
       },
     });
   }
 
-  const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet("Rekap Ekskul");
-  ws.addRow([
-    "No",
-    "Ekstrakurikuler",
-    "Pembina / Pelatih",
-    "Jadwal",
-    "Lokasi",
-    "Peserta",
-    "Kuota",
-    "Sesi",
-    "Predikat Rapor",
-  ]);
-  rows.forEach((r) => {
-    ws.addRow([
+  const buf = await buildKedinasanExcel({
+    settings,
+    sheetName: "Rekap Ekskul",
+    title: "REKAPITULASI EKSTRAKURIKULER SEKOLAH",
+    subtitle: `TA ${settings?.academicYear || "-"} (${settings?.semester || "-"}) • Koordinator: ${session.user.fullName}`,
+    headers: [
+      "No",
+      "Ekstrakurikuler",
+      "Pembina / Pelatih",
+      "Jadwal",
+      "Lokasi",
+      "Peserta",
+      "Kuota",
+      "Sesi",
+      "Predikat Rapor",
+    ],
+    rows: rows.map((r) => [
       r.No,
       r.Ekstrakurikuler,
       r.Pembina,
@@ -116,10 +131,12 @@ export async function GET(req: Request) {
       r.Kuota,
       r.Sesi,
       r.PredikatRapor,
-    ]);
+    ]),
+    signerRole: "Koordinator Ekstrakurikuler",
+    signerName: session.user.fullName,
+    signerNip: session.user.teacher?.nip,
   });
 
-  const buf = await wb.xlsx.writeBuffer();
   return new NextResponse(buf as ArrayBuffer, {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

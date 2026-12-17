@@ -63,6 +63,9 @@ model Teacher {
   nip                 String               @unique
   name                String
   phone               String?
+  position            String               @default("Guru Mapel")
+  address             String?
+  status              String               @default("AKTIF") // AKTIF, MUTASI, PENSIUN, KELUAR
   isActive            Boolean              @default(true)
   user                User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   homeroomClassrooms  Classroom[]          @relation("HomeroomTeacher")

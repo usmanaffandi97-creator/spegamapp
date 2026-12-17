@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PdfPreviewModal } from "@/components/PdfPreviewModal";
 import {
   BookOpen,
   ClipboardList,
@@ -56,6 +57,7 @@ const SMART_CHIPS = [
 ];
 
 export default function GuruPage() {
+  const [pdfPreview, setPdfPreview] = useState<{ pdfUrl: string; xlsxUrl?: string; title: string } | null>(null);
   const [data, setData] = useState<any>(null);
   const [accessError, setAccessError] = useState("");
   const [selectedId, setSelectedId] = useState("");
@@ -876,12 +878,19 @@ export default function GuruPage() {
                   >
                     Rekap .XLSX
                   </a>
-                  <a
-                    href={`/api/guru/presensi-export?assignmentId=${active.id}&format=pdf`}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPdfPreview({
+                        pdfUrl: `/api/guru/presensi-export?assignmentId=${active.id}&format=pdf`,
+                        xlsxUrl: `/api/guru/presensi-export?assignmentId=${active.id}&format=xlsx`,
+                        title: `Pratinjau Rekap Presensi ${active.subject.name} (${active.classroom.name})`,
+                      })
+                    }
                     className="bg-rose-600 text-white font-bold px-3 py-2 rounded-xl text-xs"
                   >
-                    Rekap .PDF
-                  </a>
+                    Preview & Cetak .PDF
+                  </button>
                 </>
               )}
             </div>
@@ -1299,13 +1308,20 @@ export default function GuruPage() {
                     >
                       Leger Lengkap (.XLSX)
                     </a>
-                    <a
-                      href={`/api/guru/leger?assignmentId=${active.id}&format=pdf`}
-                      onClick={() => setLegerMenuOpen(false)}
-                      className="block px-3.5 py-2 hover:bg-slate-50 font-semibold text-rose-700"
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLegerMenuOpen(false);
+                        setPdfPreview({
+                          pdfUrl: `/api/guru/leger?assignmentId=${active.id}&format=pdf`,
+                          xlsxUrl: `/api/guru/leger?assignmentId=${active.id}&format=xlsx`,
+                          title: `Pratinjau Leger Lengkap ${active.subject.name} (${active.classroom.name})`,
+                        });
+                      }}
+                      className="w-full text-left block px-3.5 py-2 hover:bg-slate-50 font-semibold text-rose-700"
                     >
-                      Leger Lengkap (.PDF)
-                    </a>
+                      Preview Leger Lengkap (.PDF)
+                    </button>
                     <a
                       href={`/api/guru/leger?assignmentId=${active.id}&format=csv`}
                       onClick={() => setLegerMenuOpen(false)}
@@ -1321,13 +1337,20 @@ export default function GuruPage() {
                     >
                       Ringkas Rapor (.XLSX)
                     </a>
-                    <a
-                      href={`/api/guru/leger?assignmentId=${active.id}&format=pdf&mode=ringkas`}
-                      onClick={() => setLegerMenuOpen(false)}
-                      className="block px-3.5 py-2 hover:bg-slate-50 font-semibold text-amber-700"
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLegerMenuOpen(false);
+                        setPdfPreview({
+                          pdfUrl: `/api/guru/leger?assignmentId=${active.id}&format=pdf&mode=ringkas`,
+                          xlsxUrl: `/api/guru/leger?assignmentId=${active.id}&format=xlsx&mode=ringkas`,
+                          title: `Pratinjau Leger Ringkas Rapor ${active.subject.name} (${active.classroom.name})`,
+                        });
+                      }}
+                      className="w-full text-left block px-3.5 py-2 hover:bg-slate-50 font-semibold text-amber-700"
                     >
-                      Ringkas Rapor (.PDF)
-                    </a>
+                      Preview Ringkas Rapor (.PDF)
+                    </button>
                   </div>
                 )}
               </div>
@@ -2363,13 +2386,20 @@ export default function GuruPage() {
               <div className="p-3.5 rounded-2xl bg-slate-50 border space-y-2">
                 <p className="font-bold text-sm">1. Lembar Kosong Baru (6 Kolom Nilai + Catatan)</p>
                 <div className="flex gap-2">
-                  <a
-                    href={`/api/guru/daftar-nilai-fisik?assignmentId=${active.id}&variant=kosong&format=pdf`}
-                    onClick={() => setFisikModalOpen(false)}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFisikModalOpen(false);
+                      setPdfPreview({
+                        pdfUrl: `/api/guru/daftar-nilai-fisik?assignmentId=${active.id}&variant=kosong&format=pdf`,
+                        xlsxUrl: `/api/guru/daftar-nilai-fisik?assignmentId=${active.id}&variant=kosong&format=xlsx`,
+                        title: `Pratinjau Daftar Nilai Fisik Kosong — ${active.classroom.name}`,
+                      });
+                    }}
                     className="flex-1 text-center bg-rose-600 text-white text-xs font-bold py-2 rounded-xl"
                   >
-                    Unduh PDF (A4)
-                  </a>
+                    Preview & Cetak PDF (A4)
+                  </button>
                   <a
                     href={`/api/guru/daftar-nilai-fisik?assignmentId=${active.id}&variant=kosong&format=xlsx`}
                     onClick={() => setFisikModalOpen(false)}
@@ -2383,13 +2413,20 @@ export default function GuruPage() {
               <div className="p-3.5 rounded-2xl bg-slate-50 border space-y-2">
                 <p className="font-bold text-sm">2. Lembar Lanjutan (Topik Lama + 3 Kolom Kosong)</p>
                 <div className="flex gap-2">
-                  <a
-                    href={`/api/guru/daftar-nilai-fisik?assignmentId=${active.id}&variant=lanjutan&format=pdf`}
-                    onClick={() => setFisikModalOpen(false)}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFisikModalOpen(false);
+                      setPdfPreview({
+                        pdfUrl: `/api/guru/daftar-nilai-fisik?assignmentId=${active.id}&variant=lanjutan&format=pdf`,
+                        xlsxUrl: `/api/guru/daftar-nilai-fisik?assignmentId=${active.id}&variant=lanjutan&format=xlsx`,
+                        title: `Pratinjau Daftar Nilai Fisik Lanjutan — ${active.classroom.name}`,
+                      });
+                    }}
                     className="flex-1 text-center bg-rose-600 text-white text-xs font-bold py-2 rounded-xl"
                   >
-                    Unduh PDF (A4)
-                  </a>
+                    Preview & Cetak PDF (A4)
+                  </button>
                   <a
                     href={`/api/guru/daftar-nilai-fisik?assignmentId=${active.id}&variant=lanjutan&format=xlsx`}
                     onClick={() => setFisikModalOpen(false)}
@@ -2538,6 +2575,12 @@ export default function GuruPage() {
               ]
             : []),
         ]}
+      />
+      <PdfPreviewModal
+        pdfUrl={pdfPreview?.pdfUrl || null}
+        xlsxUrl={pdfPreview?.xlsxUrl}
+        title={pdfPreview?.title}
+        onClose={() => setPdfPreview(null)}
       />
     </div>
   );

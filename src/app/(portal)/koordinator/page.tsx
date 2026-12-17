@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PdfPreviewModal } from "@/components/PdfPreviewModal";
 import {
   Compass,
   Check,
@@ -22,6 +23,7 @@ import { todayWib } from "@/lib/date";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 
 export default function KoordinatorPage() {
+  const [pdfPreview, setPdfPreview] = useState<{ pdfUrl: string; xlsxUrl?: string; title: string } | null>(null);
   const [data, setData] = useState<any>(null);
   const [tab, setTab] = useState<"radar" | "persetujuan" | "peserta" | "rekap">("radar");
   const [toast, setToast] = useState("");
@@ -726,12 +728,19 @@ export default function KoordinatorPage() {
               >
                 <FileSpreadsheet className="h-3.5 w-3.5" /> Unduh Rekap (.XLSX)
               </a>
-              <a
-                href="/api/koordinator/export?format=pdf"
+              <button
+                type="button"
+                onClick={() =>
+                  setPdfPreview({
+                    pdfUrl: "/api/koordinator/export?format=pdf",
+                    xlsxUrl: "/api/koordinator/export?format=xlsx",
+                    title: "Pratinjau Rekap Ekstrakurikuler Sekolah",
+                  })
+                }
                 className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5"
               >
-                <FileDown className="h-3.5 w-3.5" /> Unduh Rekap (.PDF)
-              </a>
+                <FileDown className="h-3.5 w-3.5" /> Preview & Cetak (.PDF)
+              </button>
             </div>
           </div>
 
@@ -1147,6 +1156,12 @@ export default function KoordinatorPage() {
           { id: "peserta", label: "Peserta", icon: Users },
           { id: "rekap", label: "Rekap", icon: ClipboardCheck },
         ]}
+      />
+      <PdfPreviewModal
+        pdfUrl={pdfPreview?.pdfUrl || null}
+        xlsxUrl={pdfPreview?.xlsxUrl}
+        title={pdfPreview?.title}
+        onClose={() => setPdfPreview(null)}
       />
     </div>
   );

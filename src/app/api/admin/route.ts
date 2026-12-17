@@ -57,7 +57,18 @@ export async function GET(req: Request) {
     }),
     prisma.teacher.findMany({
       orderBy: { name: "asc" },
-      include: { user: { include: { roles: true } } },
+      include: {
+        user: { include: { roles: true } },
+        homeroomClassrooms: { select: { id: true, name: true } },
+        teachingAssignments: {
+          include: {
+            subject: { select: { name: true } },
+            classroom: { select: { name: true } },
+          },
+        },
+        extracurriculars: { select: { id: true, name: true } },
+        _count: { select: { menteeStudents: true } },
+      },
     }),
     prisma.user.findMany({
       where: { roles: { some: { role: "ADMIN" } } },
@@ -239,19 +250,121 @@ export async function POST(req: Request) {
 
   if (body.action === "CREATE_TEACHER") {
     const rolesList: string[] = Array.isArray(body.roles) && body.roles.length > 0 ? body.roles : ["GURU_MAPEL"];
+    const uname = String(body.username || body.nip || "").trim();
+    const nip = String(body.nip || uname).trim();
     const user = await prisma.user.create({
       data: {
-        username: body.username || body.nip,
+        username: uname,
         password: hashedDefault,
         fullName: body.name,
+        email: body.email || null,
         mustChangePassword: true,
         roles: { create: rolesList.map((r) => ({ role: r })) },
       },
     });
     const teacher = await prisma.teacher.create({
-      data: { userId: user.id, nip: body.nip, name: body.name, phone: body.phone || "" },
+      data: {
+        userId: user.id,
+        nip,
+        name: body.name,
+        phone: body.phone || "",
+        position: body.position || "Guru Mapel",
+        address: body.address || null,
+        status: "AKTIF",
+      },
     });
     return NextResponse.json({ ok: true, teacher });
+  }
+
+  if (body.action === "EDIT_TEACHER") {
+    const teacher = await prisma.teacher.update({
+      where: { id: body.teacherId },
+      data: {
+        nip: body.nip,
+        name: body.name,
+        phone: body.phone || "",
+        position: body.position || "Guru Mapel",
+        address: body.address || null,
+      },
+    });
+    await prisma.user.update({
+      where: { id: teacher.userId },
+      data: {
+        fullName: body.name,
+        email: body.email || null,
+      },
+    });
+    return NextResponse.json({ ok: true, teacher });
+  }
+
+  if (body.action === "UPDATE_TEACHER_STATUS") {
+    const status = String(body.status || "AKTIF");
+    const active = status === "AKTIF";
+    await prisma.teacher.update({
+      where: { id: body.teacherId },
+      data: { status, isActive: active },
+    });
+    await prisma.user.update({
+      where: { id: body.userId },
+      data: { isActive: active },
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "IMPORT_TEACHERS_BULK") {
+    const rows = (body.rows || []) as {
+      nip: string;
+      name: string;
+      username?: string;
+      phone?: string;
+      email?: string;
+      position?: string;
+      address?: string;
+      role?: string;
+    }[];
+    let count = 0;
+    for (const r of rows) {
+      const nip = String(r.nip || "").trim();
+      const name = String(r.name || "").trim();
+      if (!nip || !name) continue;
+      const username = String(r.username || nip).trim();
+      const dupTeacher = await prisma.teacher.findUnique({ where: { nip } });
+      const dupUser = await prisma.user.findUnique({ where: { username } });
+      if (dupTeacher || dupUser) continue;
+
+      const role = String(r.role || "GURU_MAPEL").trim() || "GURU_MAPEL";
+      const user = await prisma.user.create({
+        data: {
+          username,
+          password: hashedDefault,
+          fullName: name,
+          email: r.email?.trim() || null,
+          mustChangePassword: true,
+          roles: { create: [{ role }] },
+        },
+      });
+      await prisma.teacher.create({
+        data: {
+          userId: user.id,
+          nip,
+          name,
+          phone: r.phone?.trim() || "",
+          position: r.position?.trim() || "Guru Mapel",
+          address: r.address?.trim() || null,
+          status: "AKTIF",
+        },
+      });
+      count++;
+    }
+    return NextResponse.json({ ok: true, count });
+  }
+
+  if (body.action === "DELETE_TEACHER") {
+    if (body.userId === session.user.id) {
+      return NextResponse.json({ error: "Tidak dapat menghapus akun sendiri." }, { status: 400 });
+    }
+    await prisma.user.delete({ where: { id: body.userId } });
+    return NextResponse.json({ ok: true });
   }
 
   if (body.action === "CREATE_ADMIN_ACCOUNT") {
@@ -277,7 +390,10 @@ export async function POST(req: Request) {
   }
 
   if (body.action === "TOGGLE_TEACHER_ACTIVE") {
-    await prisma.teacher.update({ where: { id: body.teacherId }, data: { isActive: body.isActive } });
+    await prisma.teacher.update({
+      where: { id: body.teacherId },
+      data: { isActive: body.isActive, status: body.isActive ? "AKTIF" : "KELUAR" },
+    });
     await prisma.user.update({ where: { id: body.userId }, data: { isActive: body.isActive } });
     return NextResponse.json({ ok: true });
   }

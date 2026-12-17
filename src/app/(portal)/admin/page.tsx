@@ -41,6 +41,19 @@ export default function AdminPage() {
   const [qrLayout, setQrLayout] = useState<"idcard" | "sticker">("idcard");
   const [roleEditModal, setRoleEditModal] = useState<any>(null);
   const [roleDraft, setRoleDraft] = useState<string[]>([]);
+  const [teacherSearch, setTeacherSearch] = useState("");
+  const [teacherStatusFilter, setTeacherStatusFilter] = useState("ALL");
+  const [teacherPositionFilter, setTeacherPositionFilter] = useState("ALL");
+  const [teacherCsvText, setTeacherCsvText] = useState("");
+  const [editTeacherModal, setEditTeacherModal] = useState<any>(null);
+  const [editTeacherForm, setEditTeacherForm] = useState({
+    nip: "",
+    name: "",
+    phone: "",
+    email: "",
+    position: "Guru Mapel",
+    address: "",
+  });
 
   // Forms
   const [newStudent, setNewStudent] = useState({
@@ -55,6 +68,10 @@ export default function AdminPage() {
     nip: "",
     name: "",
     username: "",
+    phone: "",
+    email: "",
+    position: "Guru Mapel",
+    address: "",
     role: "GURU_MAPEL",
   });
   const [newAdmin, setNewAdmin] = useState({ username: "", fullName: "" });
@@ -678,106 +695,345 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* TAB 3: DATA GURU & PLOTTING */}
+      {/* TAB 3: DATA PEGAWAI (GTK) & PLOTTING */}
       {tab === "guru" && (
         <div className="space-y-6">
           <div className="grid lg:grid-cols-3 gap-6">
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                await postAdmin(
-                  { action: "CREATE_TEACHER", ...newTeacher, roles: [newTeacher.role] },
-                  "Guru baru ditambahkan!"
-                );
-                setNewTeacher({ nip: "", name: "", username: "", role: "GURU_MAPEL" });
-              }}
-              className="bg-white rounded-3xl border p-6 shadow-sm space-y-3"
-            >
-              <h2 className="font-bold text-base">Tambah Guru / Pelatih</h2>
-              <input
-                required
-                placeholder="NIP"
-                value={newTeacher.nip}
-                onChange={(e) => setNewTeacher({ ...newTeacher, nip: e.target.value })}
-                className="w-full border rounded-xl px-3 py-2 text-sm"
-              />
-              <input
-                required
-                placeholder="Nama & Gelar"
-                value={newTeacher.name}
-                onChange={(e) => setNewTeacher({ ...newTeacher, name: e.target.value })}
-                className="w-full border rounded-xl px-3 py-2 text-sm"
-              />
-              <input
-                required
-                placeholder="Username Login"
-                value={newTeacher.username}
-                onChange={(e) => setNewTeacher({ ...newTeacher, username: e.target.value })}
-                className="w-full border rounded-xl px-3 py-2 text-sm"
-              />
-              <select
-                value={newTeacher.role}
-                onChange={(e) => setNewTeacher({ ...newTeacher, role: e.target.value })}
-                className="w-full border rounded-xl px-3 py-2 text-sm"
+            <div className="space-y-6">
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  await postAdmin(
+                    { action: "CREATE_TEACHER", ...newTeacher, roles: [newTeacher.role] },
+                    "Pegawai baru ditambahkan!"
+                  );
+                  setNewTeacher({
+                    nip: "",
+                    name: "",
+                    username: "",
+                    phone: "",
+                    email: "",
+                    position: "Guru Mapel",
+                    address: "",
+                    role: "GURU_MAPEL",
+                  });
+                }}
+                className="bg-white rounded-3xl border p-6 shadow-sm space-y-3"
               >
-                {TEACHER_ROLE_OPTIONS.map((r) => (
-                  <option key={r} value={r}>
-                    {ROLE_LABELS[r]}
-                  </option>
-                ))}
-              </select>
-              <button type="submit" className="w-full bg-emerald-600 text-white py-2.5 rounded-xl text-sm font-bold">
-                Simpan Guru
-              </button>
-            </form>
+                <h2 className="font-bold text-base">Tambah Pegawai (GTK)</h2>
+                <input
+                  required
+                  placeholder="NIP / NIK"
+                  value={newTeacher.nip}
+                  onChange={(e) => setNewTeacher({ ...newTeacher, nip: e.target.value })}
+                  className="w-full border rounded-xl px-3 py-2 text-sm"
+                />
+                <input
+                  required
+                  placeholder="Nama Lengkap & Gelar"
+                  value={newTeacher.name}
+                  onChange={(e) => setNewTeacher({ ...newTeacher, name: e.target.value })}
+                  className="w-full border rounded-xl px-3 py-2 text-sm"
+                />
+                <input
+                  required
+                  placeholder="Username Login"
+                  value={newTeacher.username}
+                  onChange={(e) => setNewTeacher({ ...newTeacher, username: e.target.value })}
+                  className="w-full border rounded-xl px-3 py-2 text-sm"
+                />
+                <select
+                  value={newTeacher.position}
+                  onChange={(e) => setNewTeacher({ ...newTeacher, position: e.target.value })}
+                  className="w-full border rounded-xl px-3 py-2 text-sm"
+                >
+                  {[
+                    "Guru Mapel",
+                    "TU / Admin",
+                    "Pustakawan",
+                    "Laboran",
+                    "Operator",
+                    "Satpam",
+                    "Kebersihan",
+                    "Pelatih Ekskul",
+                  ].map((pos) => (
+                    <option key={pos} value={pos}>
+                      Jabatan: {pos}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  placeholder="No. HP / WhatsApp"
+                  value={newTeacher.phone}
+                  onChange={(e) => setNewTeacher({ ...newTeacher, phone: e.target.value })}
+                  className="w-full border rounded-xl px-3 py-2 text-sm"
+                />
+                <input
+                  type="email"
+                  placeholder="Email"
+                  value={newTeacher.email}
+                  onChange={(e) => setNewTeacher({ ...newTeacher, email: e.target.value })}
+                  className="w-full border rounded-xl px-3 py-2 text-sm"
+                />
+                <input
+                  placeholder="Alamat"
+                  value={newTeacher.address}
+                  onChange={(e) => setNewTeacher({ ...newTeacher, address: e.target.value })}
+                  className="w-full border rounded-xl px-3 py-2 text-sm"
+                />
+                <select
+                  value={newTeacher.role}
+                  onChange={(e) => setNewTeacher({ ...newTeacher, role: e.target.value })}
+                  className="w-full border rounded-xl px-3 py-2 text-sm"
+                >
+                  {TEACHER_ROLE_OPTIONS.map((r) => (
+                    <option key={r} value={r}>
+                      Peran: {ROLE_LABELS[r]}
+                    </option>
+                  ))}
+                </select>
+                <button type="submit" className="w-full bg-emerald-600 text-white py-2.5 rounded-xl text-sm font-bold">
+                  Simpan Pegawai
+                </button>
+              </form>
+
+              <div className="bg-white rounded-3xl border p-6 shadow-sm space-y-3">
+                <h2 className="font-bold text-base">Import Pegawai Massal (CSV)</h2>
+                <p className="text-xs text-slate-500">
+                  Format per baris: <code>NIP, Nama, Jabatan, NoHP, Email, Alamat, Peran</code>
+                </p>
+                <textarea
+                  rows={4}
+                  value={teacherCsvText}
+                  onChange={(e) => setTeacherCsvText(e.target.value)}
+                  placeholder="19850101, Siti Aminah S.Pd, Guru Mapel, 08123456, siti@sekolah.sch.id, Semarang, GURU_MAPEL"
+                  className="w-full border rounded-xl px-3 py-2 text-xs font-mono"
+                />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const rows = teacherCsvText
+                      .split(/\r?\n/)
+                      .map((l) => l.trim())
+                      .filter(Boolean)
+                      .map((line) => {
+                        const [nip, name, position, phone, email, address, role] = line
+                          .split(",")
+                          .map((x) => x.trim());
+                        return { nip, name, position, phone, email, address, role };
+                      })
+                      .filter((r) => r.nip && r.name);
+                    if (rows.length === 0) return;
+                    await postAdmin(
+                      { action: "IMPORT_TEACHERS_BULK", rows },
+                      `Berhasil import pegawai (${rows.length} baris diproses)!`
+                    );
+                    setTeacherCsvText("");
+                  }}
+                  className="w-full bg-slate-900 text-white py-2.5 rounded-xl text-sm font-bold"
+                >
+                  Import CSV Pegawai
+                </button>
+              </div>
+            </div>
 
             <div className="lg:col-span-2 bg-white rounded-3xl border p-6 shadow-sm space-y-3">
-              <h2 className="font-bold text-base">Daftar Guru & Pengaturan Peran</h2>
-              {data.teachers.map((t: any) => (
-                <div
-                  key={t.id}
-                  className="p-3.5 rounded-2xl bg-slate-50 border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm"
-                >
-                  <div>
-                    <p className="font-bold">
-                      {t.name}{" "}
-                      {!t.isActive && (
-                        <span className="text-xs text-rose-600">(Nonaktif)</span>
-                      )}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      Peran: {t.user?.roles?.map((r: any) => r.role).join(", ")}
-                    </p>
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => {
-                        setRoleEditModal(t);
-                        setRoleDraft(t.user?.roles?.map((r: any) => r.role) || []);
-                      }}
-                      className="text-xs bg-white border px-3 py-1.5 rounded-xl font-semibold flex items-center gap-1"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" /> Ubah Peran
-                    </button>
-                    <button
-                      onClick={() =>
-                        postAdmin(
-                          {
-                            action: "TOGGLE_TEACHER_ACTIVE",
-                            teacherId: t.id,
-                            userId: t.userId,
-                            isActive: !t.isActive,
-                          },
-                          `Status guru ${t.name} diperbarui.`
-                        )
-                      }
-                      className="text-xs bg-slate-900 text-white px-3 py-1.5 rounded-xl font-semibold"
-                    >
-                      {t.isActive ? "Nonaktifkan" : "Aktifkan"}
-                    </button>
-                  </div>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <h2 className="font-bold text-base">
+                  Daftar Pegawai & Beban Tugas ({data.teachers.length})
+                </h2>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    placeholder="Cari nama / NIP / jabatan..."
+                    value={teacherSearch}
+                    onChange={(e) => setTeacherSearch(e.target.value)}
+                    className="border rounded-xl px-3 py-1.5 text-xs"
+                  />
+                  <select
+                    value={teacherStatusFilter}
+                    onChange={(e) => setTeacherStatusFilter(e.target.value)}
+                    className="border rounded-xl px-2.5 py-1.5 text-xs"
+                  >
+                    <option value="ALL">Semua Status</option>
+                    {["AKTIF", "MUTASI", "PENSIUN", "KELUAR"].map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={teacherPositionFilter}
+                    onChange={(e) => setTeacherPositionFilter(e.target.value)}
+                    className="border rounded-xl px-2.5 py-1.5 text-xs"
+                  >
+                    <option value="ALL">Semua Jabatan</option>
+                    {[
+                      "Guru Mapel",
+                      "TU / Admin",
+                      "Pustakawan",
+                      "Laboran",
+                      "Operator",
+                      "Satpam",
+                      "Kebersihan",
+                      "Pelatih Ekskul",
+                    ].map((pos) => (
+                      <option key={pos} value={pos}>
+                        {pos}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              ))}
+              </div>
+
+              {data.teachers
+                .filter((t: any) => {
+                  const q = teacherSearch.toLowerCase();
+                  const matchQ =
+                    !q ||
+                    t.name.toLowerCase().includes(q) ||
+                    (t.nip || "").toLowerCase().includes(q) ||
+                    (t.position || "").toLowerCase().includes(q);
+                  const st = t.status || (t.isActive ? "AKTIF" : "KELUAR");
+                  const matchSt = teacherStatusFilter === "ALL" || st === teacherStatusFilter;
+                  const matchPos =
+                    teacherPositionFilter === "ALL" ||
+                    (t.position || "Guru Mapel") === teacherPositionFilter;
+                  return matchQ && matchSt && matchPos;
+                })
+                .map((t: any) => {
+                  const statusLabel = t.status || (t.isActive ? "AKTIF" : "KELUAR");
+                  const homerooms = (t.homeroomClassrooms || []).map((c: any) => c.name).join(", ");
+                  const subjects = (t.teachingAssignments || [])
+                    .map((ta: any) => `${ta.subject?.name} (${ta.classroom?.name})`)
+                    .join(", ");
+                  const ekskuls = (t.extracurriculars || []).map((ex: any) => ex.name).join(", ");
+                  const menteeCount = t._count?.menteeStudents || 0;
+
+                  return (
+                    <div
+                      key={t.id}
+                      className="p-4 rounded-2xl bg-slate-50 border space-y-2 text-sm"
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="font-bold text-slate-900">{t.name}</p>
+                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                              {t.position || "Guru Mapel"}
+                            </span>
+                            <span
+                              className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                                statusLabel === "AKTIF"
+                                  ? "bg-sky-100 text-sky-800"
+                                  : "bg-rose-100 text-rose-700"
+                              }`}
+                            >
+                              {statusLabel}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            NIP: {t.nip} • User: {t.user?.username || "-"}
+                            {t.phone ? ` • HP: ${t.phone}` : ""}
+                            {t.user?.email ? ` • ${t.user.email}` : ""}
+                          </p>
+                          {t.address ? (
+                            <p className="text-xs text-slate-500">Alamat: {t.address}</p>
+                          ) : null}
+                          <p className="text-xs text-slate-600 mt-0.5">
+                            Peran: {t.user?.roles?.map((r: any) => r.role).join(", ")}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            onClick={() => {
+                              setEditTeacherModal(t);
+                              setEditTeacherForm({
+                                nip: t.nip || "",
+                                name: t.name || "",
+                                phone: t.phone || "",
+                                email: t.user?.email || "",
+                                position: t.position || "Guru Mapel",
+                                address: t.address || "",
+                              });
+                            }}
+                            className="text-xs bg-white border px-2.5 py-1.5 rounded-xl font-semibold"
+                          >
+                            Edit Profil
+                          </button>
+                          <button
+                            onClick={() => {
+                              setRoleEditModal(t);
+                              setRoleDraft(t.user?.roles?.map((r: any) => r.role) || []);
+                            }}
+                            className="text-xs bg-white border px-2.5 py-1.5 rounded-xl font-semibold flex items-center gap-1"
+                          >
+                            <RefreshCw className="h-3 w-3" /> Peran
+                          </button>
+                          <select
+                            value={statusLabel}
+                            onChange={(e) =>
+                              postAdmin(
+                                {
+                                  action: "UPDATE_TEACHER_STATUS",
+                                  teacherId: t.id,
+                                  userId: t.userId,
+                                  status: e.target.value,
+                                },
+                                `Status ${t.name} diubah ke ${e.target.value}.`
+                              )
+                            }
+                            className="text-xs bg-white border px-2 py-1.5 rounded-xl font-semibold"
+                          >
+                            {["AKTIF", "MUTASI", "PENSIUN", "KELUAR"].map((st) => (
+                              <option key={st} value={st}>
+                                {st}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            onClick={() =>
+                              postAdmin(
+                                { action: "RESET_PASSWORD_PIN", userId: t.userId },
+                                `Password ${t.name} direset ke 123456.`
+                              )
+                            }
+                            className="text-xs bg-amber-50 border border-amber-200 text-amber-800 px-2.5 py-1.5 rounded-xl font-semibold"
+                          >
+                            Reset Pass
+                          </button>
+                          <button
+                            onClick={() => {
+                              if (!confirm(`Hapus permanen data pegawai "${t.name}"?`)) return;
+                              postAdmin(
+                                { action: "DELETE_TEACHER", userId: t.userId },
+                                `Pegawai ${t.name} dihapus.`
+                              );
+                            }}
+                            className="text-xs bg-rose-50 border border-rose-200 text-rose-700 px-2.5 py-1.5 rounded-xl font-semibold"
+                          >
+                            Hapus
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-200 flex flex-wrap gap-2 text-[11px]">
+                        <span className="px-2 py-0.5 rounded-lg bg-white border text-slate-700">
+                          Wali Kelas: <b>{homerooms || "-"}</b>
+                        </span>
+                        <span className="px-2 py-0.5 rounded-lg bg-white border text-slate-700">
+                          Guru Wali: <b>{menteeCount} siswa</b>
+                        </span>
+                        <span className="px-2 py-0.5 rounded-lg bg-white border text-slate-700">
+                          Pembina Ekskul: <b>{ekskuls || "-"}</b>
+                        </span>
+                        <span className="px-2 py-0.5 rounded-lg bg-white border text-slate-700">
+                          Mapel Diampu: <b>{subjects || "-"}</b>
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
             </div>
           </div>
 
@@ -1118,6 +1374,92 @@ export default function AdminPage() {
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL EDIT PROFIL PEGAWAI */}
+      {editTeacherModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-3">
+            <h3 className="font-bold text-base">Edit Profil Pegawai — {editTeacherModal.name}</h3>
+            <input
+              placeholder="NIP / NIK"
+              value={editTeacherForm.nip}
+              onChange={(e) => setEditTeacherForm({ ...editTeacherForm, nip: e.target.value })}
+              className="w-full border rounded-xl px-3 py-2 text-sm"
+            />
+            <input
+              placeholder="Nama Lengkap & Gelar"
+              value={editTeacherForm.name}
+              onChange={(e) => setEditTeacherForm({ ...editTeacherForm, name: e.target.value })}
+              className="w-full border rounded-xl px-3 py-2 text-sm"
+            />
+            <select
+              value={editTeacherForm.position}
+              onChange={(e) =>
+                setEditTeacherForm({ ...editTeacherForm, position: e.target.value })
+              }
+              className="w-full border rounded-xl px-3 py-2 text-sm"
+            >
+              {[
+                "Guru Mapel",
+                "TU / Admin",
+                "Pustakawan",
+                "Laboran",
+                "Operator",
+                "Satpam",
+                "Kebersihan",
+                "Pelatih Ekskul",
+              ].map((pos) => (
+                <option key={pos} value={pos}>
+                  {pos}
+                </option>
+              ))}
+            </select>
+            <input
+              placeholder="No. HP / WhatsApp"
+              value={editTeacherForm.phone}
+              onChange={(e) => setEditTeacherForm({ ...editTeacherForm, phone: e.target.value })}
+              className="w-full border rounded-xl px-3 py-2 text-sm"
+            />
+            <input
+              type="email"
+              placeholder="Email"
+              value={editTeacherForm.email}
+              onChange={(e) => setEditTeacherForm({ ...editTeacherForm, email: e.target.value })}
+              className="w-full border rounded-xl px-3 py-2 text-sm"
+            />
+            <input
+              placeholder="Alamat"
+              value={editTeacherForm.address}
+              onChange={(e) => setEditTeacherForm({ ...editTeacherForm, address: e.target.value })}
+              className="w-full border rounded-xl px-3 py-2 text-sm"
+            />
+            <div className="flex gap-2 pt-2">
+              <button
+                onClick={() => setEditTeacherModal(null)}
+                className="flex-1 bg-slate-100 py-2 rounded-xl text-sm font-semibold"
+              >
+                Batal
+              </button>
+              <button
+                onClick={async () => {
+                  await postAdmin(
+                    {
+                      action: "EDIT_TEACHER",
+                      teacherId: editTeacherModal.id,
+                      ...editTeacherForm,
+                    },
+                    "Profil pegawai berhasil diperbarui!"
+                  );
+                  setEditTeacherModal(null);
+                }}
+                className="flex-1 bg-emerald-600 text-white py-2 rounded-xl text-sm font-semibold"
+              >
+                Simpan Perubahan
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
-import ExcelJS from "exceljs";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import {
+  buildKedinasanExcel,
+  drawKedinasanPdfHeader,
+  drawKedinasanPdfSignature,
+  pdfDisposition,
+} from "@/lib/kedinasanExport";
 
 export async function GET(req: Request) {
   const session = await getSession();
@@ -13,6 +18,7 @@ export async function GET(req: Request) {
   const assignmentId = searchParams.get("assignmentId");
   const format = (searchParams.get("format") || "pdf").toLowerCase();
   const variant = (searchParams.get("variant") || "kosong").toLowerCase(); // kosong | lanjutan
+  const isPreview = searchParams.get("preview") === "1";
 
   if (!assignmentId) {
     return NextResponse.json({ error: "assignmentId wajib diisi" }, { status: 400 });
@@ -83,18 +89,17 @@ export async function GET(req: Request) {
   const fileBase = `Daftar_Nilai_Fisik_${assignment.subject.code}_${assignment.classroom.name}`;
 
   if (format === "xlsx") {
-    const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet("Daftar Nilai Fisik");
-    ws.addRow([settings?.schoolName || "SMP TERPADU"]);
-    ws.addRow([`DAFTAR PENILAIAN FISIK - ${assignment.subject.name} (Kelas ${assignment.classroom.name})`]);
-    ws.addRow([`Guru: ${assignment.teacher.name} | TA: ${settings?.academicYear} (${settings?.semester})`]);
-    ws.addRow([]);
-    const hdr = ws.addRow(headers);
-    hdr.font = { bold: true };
-    rows.forEach((r) => {
-      ws.addRow([r.no, r.nis, r.nama, r.lp, ...r.oldScores, ...r.blanks, r.catatan]);
+    const buf = await buildKedinasanExcel({
+      settings,
+      sheetName: "Daftar Nilai Fisik",
+      title: `DAFTAR PENILAIAN FISIK - ${assignment.subject.name} (${assignment.classroom.name})`,
+      subtitle: `Guru: ${assignment.teacher.name} • KKM: ${assignment.subject.kkm} • TA ${settings?.academicYear || "-"} (${settings?.semester || "-"})`,
+      headers,
+      rows: rows.map((r) => [r.no, r.nis, r.nama, r.lp, ...r.oldScores, ...r.blanks, r.catatan]),
+      signerRole: "Guru Mata Pelajaran",
+      signerName: assignment.teacher.name,
+      signerNip: assignment.teacher.nip,
     });
-    const buf = await wb.xlsx.writeBuffer();
     return new NextResponse(Buffer.from(buf), {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -105,47 +110,34 @@ export async function GET(req: Request) {
 
   // A4 Portrait PDF untuk Papan Jalan (Clipboard)
   const doc = new jsPDF({ orientation: "portrait", format: "a4" });
-  doc.setFontSize(12);
-  doc.text((settings?.schoolName || "SMP NEGERI 1 TERPADU").toUpperCase(), 14, 14);
-  doc.setFontSize(9);
-  doc.text(`${settings?.address || ""} • NPSN: ${settings?.npsn || ""}`, 14, 19);
-  doc.line(14, 22, 196, 22);
-
-  doc.setFontSize(11);
-  doc.text(
-    `DAFTAR PENILAIAN FISIK (${isLanjutan ? "LANJUTAN" : "LEMBAR KOSONG"})`,
-    14,
-    29
-  );
-  doc.setFontSize(9);
-  doc.text(
-    `Mapel: ${assignment.subject.name} | Kelas: ${assignment.classroom.name} | TA: ${settings?.academicYear} (${settings?.semester})`,
-    14,
-    35
-  );
-  doc.text(`Guru Pengampu: ${assignment.teacher.name} | KKM: ${assignment.subject.kkm}`, 14, 40);
+  const startY = drawKedinasanPdfHeader(doc, {
+    settings,
+    title: `DAFTAR PENILAIAN FISIK (${isLanjutan ? "LANJUTAN" : "LEMBAR KOSONG"})`,
+    subtitle: `Mapel: ${assignment.subject.name} • Kelas: ${assignment.classroom.name} • TA: ${settings?.academicYear || "-"} (${settings?.semester || "-"})`,
+    metaLine: `Guru Pengampu: ${assignment.teacher.name} • KKM: ${assignment.subject.kkm}`,
+  });
 
   autoTable(doc, {
-    startY: 44,
+    startY,
     theme: "grid",
     styles: { fontSize: 8, cellPadding: 2, lineColor: [180, 180, 180], lineWidth: 0.2 },
-    headStyles: { fillColor: [240, 244, 248], textColor: [20, 20, 20], fontStyle: "bold" },
+    headStyles: { fillColor: [6, 95, 70], textColor: 255, fontStyle: "bold" },
     head: [headers],
     body: rows.map((r) => [r.no, r.nis, r.nama, r.lp, ...r.oldScores, ...r.blanks, r.catatan]),
   });
 
-  const finalY = (doc as any).lastAutoTable?.finalY ? (doc as any).lastAutoTable.finalY + 8 : 230;
-  doc.setFontSize(8);
-  doc.text("Keterangan: (*) Siswa dengan penyesuaian khusus / inklusi.", 14, finalY);
-
-  doc.setFontSize(9);
-  doc.text("Guru Mata Pelajaran,", 135, finalY + 10);
-  doc.text(assignment.teacher.name, 135, finalY + 28);
+  drawKedinasanPdfSignature(doc, {
+    settings,
+    signerRole: "Guru Mata Pelajaran",
+    signerName: assignment.teacher.name,
+    signerNip: assignment.teacher.nip,
+    footnote: "Keterangan: (*) Siswa dengan penyesuaian khusus / inklusi.",
+  });
 
   return new NextResponse(Buffer.from(doc.output("arraybuffer")), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="${fileBase}.pdf"`,
+      "Content-Disposition": pdfDisposition(`${fileBase}.pdf`, isPreview),
     },
   });
 }
