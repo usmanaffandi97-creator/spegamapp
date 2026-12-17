@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { PdfPreviewModal } from "@/components/PdfPreviewModal";
+import { evaluateKktp } from "@/lib/kktp";
 import {
   BookOpen,
   ClipboardList,
@@ -85,6 +86,11 @@ export default function GuruPage() {
   // Nilai & Sikap drafts
   const [topicTitle, setTopicTitle] = useState("");
   const [topicCat, setTopicCat] = useState("FORMATIF");
+  const [topicApproach, setTopicApproach] = useState<"RUBRIK" | "INTERVAL" | "SKALA">("RUBRIK");
+  const [topicKktp, setTopicKktp] = useState("75");
+  const [topicC, setTopicC] = useState("65");
+  const [topicA, setTopicA] = useState("88");
+  const [makeUpDraft, setMakeUpDraft] = useState<Record<string, boolean>>({});
   const [scoreDraft, setScoreDraft] = useState<Record<string, string>>({});
   const [remedialDraft, setRemedialDraft] = useState<Record<string, boolean>>({});
   const [noteDraft, setNoteDraft] = useState<Record<string, string>>({});
@@ -312,8 +318,29 @@ export default function GuruPage() {
       active.classroom.students.forEach((st: any) => {
         const key = `${t.id}_${st.id}`;
         const existing = t.scores.find((s: any) => s.studentId === st.id);
+        const absOnDate = (active.attendances || []).some(
+          (a: any) =>
+            a.studentId === st.id &&
+            a.date === t.date &&
+            ["SAKIT", "IZIN", "ALPA"].includes(a.status)
+        );
+        const isMakeUp =
+          makeUpDraft[key] !== undefined
+            ? makeUpDraft[key]
+            : existing
+              ? Boolean(existing.isMakeUp)
+              : absOnDate;
         const val = scoreDraft[key] !== undefined ? scoreDraft[key] : existing?.score;
-        if (val !== undefined && val !== "") {
+
+        if (isMakeUp && (scoreDraft[key] === undefined || scoreDraft[key] === "")) {
+          items.push({
+            topicId: t.id,
+            studentId: st.id,
+            score: null,
+            isMakeUp: true,
+            rubricNote: noteDraft[key] ?? existing?.rubricNote ?? "",
+          });
+        } else if (val !== undefined && val !== "" && val !== null) {
           const num = Number(val);
           if (Number.isNaN(num) || num < 0 || num > 100) {
             hasInvalid = true;
@@ -322,6 +349,7 @@ export default function GuruPage() {
             topicId: t.id,
             studentId: st.id,
             score: num,
+            isMakeUp: false,
             isRemedial: remedialDraft[key] ?? existing?.isRemedial ?? false,
             rubricNote: noteDraft[key] ?? existing?.rubricNote ?? "",
           });
@@ -949,7 +977,7 @@ export default function GuruPage() {
                     <p className="text-xs text-slate-500">NIS: {st.nis}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {["HADIR", "SAKIT", "IZIN", "ALPA"].map((status) => (
+                    {["HADIR", "SAKIT", "IZIN", "ALPA", "TERLAMBAT"].map((status) => (
                       <button
                         key={status}
                         onClick={() => {
@@ -1433,6 +1461,11 @@ export default function GuruPage() {
                   teachingAssignmentId: active.id,
                   title: topicTitle,
                   category: topicCat,
+                  approach: topicApproach,
+                  kktpThreshold: Number(topicKktp || 75),
+                  thresholdC: Number(topicC || 65),
+                  thresholdB: Number(topicKktp || 75),
+                  thresholdA: Number(topicA || 88),
                   date,
                   applyToAllClasses: applyTopicToAll,
                 }),
@@ -1469,12 +1502,56 @@ export default function GuruPage() {
                 <option value="PRAKTIK">Praktik</option>
                 <option value="PROYEK">Proyek</option>
               </select>
+              <select
+                value={topicApproach}
+                onChange={(e) => setTopicApproach(e.target.value as any)}
+                className="border rounded-xl px-3 py-2 text-sm"
+              >
+                <option value="RUBRIK">Pendekatan: Rubrik (D/C/B/A)</option>
+                <option value="INTERVAL">Pendekatan: Interval KKTP</option>
+                <option value="SKALA">Pendekatan: Skala 1–4</option>
+              </select>
               <button
                 type="submit"
                 className="bg-slate-900 text-white px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-1"
               >
                 <Plus className="h-4 w-4" /> Tambah Topik
               </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <label className="flex items-center gap-1 bg-slate-50 border rounded-xl px-2.5 py-1.5">
+                <span className="font-semibold text-slate-600">KKTP (B):</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={topicKktp}
+                  onChange={(e) => setTopicKktp(e.target.value)}
+                  className="w-14 bg-white border rounded px-1.5 py-0.5 font-bold text-center"
+                />
+              </label>
+              <label className="flex items-center gap-1 bg-slate-50 border rounded-xl px-2.5 py-1.5">
+                <span className="font-semibold text-slate-600">Batas C:</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={topicC}
+                  onChange={(e) => setTopicC(e.target.value)}
+                  className="w-14 bg-white border rounded px-1.5 py-0.5 font-bold text-center"
+                />
+              </label>
+              <label className="flex items-center gap-1 bg-slate-50 border rounded-xl px-2.5 py-1.5">
+                <span className="font-semibold text-slate-600">Batas A:</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={topicA}
+                  onChange={(e) => setTopicA(e.target.value)}
+                  className="w-14 bg-white border rounded px-1.5 py-0.5 font-bold text-center"
+                />
+              </label>
             </div>
             <label className="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
               <input
@@ -1683,7 +1760,9 @@ export default function GuruPage() {
                                       <>
                                         <div className="flex items-center justify-between">
                                           <span className="text-base font-extrabold text-emerald-700">
-                                            {saved.score}
+                                            {saved.isMakeUp || saved.score == null
+                                              ? "Susulan (-)"
+                                              : `${saved.score} (${saved.gradeLetter || "-"})`}
                                           </span>
                                           <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700">
                                             <CheckCircle2 className="h-3 w-3" /> Tersimpan
@@ -1824,18 +1903,109 @@ export default function GuruPage() {
                   )}
                 </div>
 
+                {currentMobileTopic && (() => {
+                  let hadirCnt = 0;
+                  let susulanCnt = 0;
+                  let tuntasCnt = 0;
+                  let bimbinganCnt = 0;
+                  const validVals: number[] = [];
+                  displayedStudents.forEach((st: any) => {
+                    const key = `${currentMobileTopic.id}_${st.id}`;
+                    const ex = currentMobileTopic.scores.find((s: any) => s.studentId === st.id);
+                    const absOnDate = (active.attendances || []).some(
+                      (a: any) =>
+                        a.studentId === st.id &&
+                        a.date === currentMobileTopic.date &&
+                        ["SAKIT", "IZIN", "ALPA"].includes(a.status)
+                    );
+                    const isSus =
+                      makeUpDraft[key] !== undefined
+                        ? makeUpDraft[key]
+                        : ex
+                          ? Boolean(ex.isMakeUp)
+                          : absOnDate;
+                    const raw =
+                      scoreDraft[key] !== undefined
+                        ? scoreDraft[key]
+                        : ex && ex.score != null
+                          ? String(ex.score)
+                          : "";
+                    if (isSus && raw === "") {
+                      susulanCnt++;
+                    } else {
+                      hadirCnt++;
+                      if (raw !== "" && !Number.isNaN(Number(raw))) {
+                        const n = Number(raw);
+                        validVals.push(n);
+                        const ev = evaluateKktp(n, currentMobileTopic, false);
+                        if (ev.passed) tuntasCnt++;
+                        else bimbinganCnt++;
+                      }
+                    }
+                  });
+                  const avgClass =
+                    validVals.length > 0
+                      ? (validVals.reduce((a, b) => a + b, 0) / validVals.length).toFixed(1)
+                      : "-";
+                  return (
+                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center text-xs">
+                      <div className="p-2 rounded-xl bg-slate-50 border">
+                        <p className="text-slate-500">Total</p>
+                        <p className="font-extrabold text-slate-900">{displayedStudents.length}</p>
+                      </div>
+                      <div className="p-2 rounded-xl bg-emerald-50 border border-emerald-200">
+                        <p className="text-emerald-700">Hadir</p>
+                        <p className="font-extrabold text-emerald-900">{hadirCnt}</p>
+                      </div>
+                      <div className="p-2 rounded-xl bg-amber-50 border border-amber-200">
+                        <p className="text-amber-700">Susulan</p>
+                        <p className="font-extrabold text-amber-900">{susulanCnt}</p>
+                      </div>
+                      <div className="p-2 rounded-xl bg-sky-50 border border-sky-200">
+                        <p className="text-sky-700">Rata-Rata</p>
+                        <p className="font-extrabold text-sky-900">{avgClass}</p>
+                      </div>
+                      <div className="p-2 rounded-xl bg-emerald-50 border border-emerald-200">
+                        <p className="text-emerald-700">Tuntas KKTP</p>
+                        <p className="font-extrabold text-emerald-900">{tuntasCnt}</p>
+                      </div>
+                      <div className="p-2 rounded-xl bg-rose-50 border border-rose-200">
+                        <p className="text-rose-700">Bimbingan</p>
+                        <p className="font-extrabold text-rose-900">{bimbinganCnt}</p>
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {displayedStudents.map((st: any) => {
                   const tId = currentMobileTopic?.id;
                   const existing = currentMobileTopic?.scores.find(
                     (s: any) => s.studentId === st.id
                   );
                   const key = `${tId}_${st.id}`;
+                  const absRecord = (active.attendances || []).find(
+                    (a: any) =>
+                      a.studentId === st.id &&
+                      a.date === currentMobileTopic?.date &&
+                      ["SAKIT", "IZIN", "ALPA"].includes(a.status)
+                  );
+                  const isSusulan =
+                    makeUpDraft[key] !== undefined
+                      ? makeUpDraft[key]
+                      : existing
+                        ? Boolean(existing.isMakeUp)
+                        : Boolean(absRecord);
                   const val =
                     scoreDraft[key] !== undefined
                       ? scoreDraft[key]
-                      : existing
+                      : existing && existing.score != null
                       ? String(existing.score)
                       : "";
+                  const evalLive = evaluateKktp(
+                    val === "" ? null : Number(val),
+                    currentMobileTopic,
+                    isSusulan && val === ""
+                  );
                   const isRem = remedialDraft[key] ?? existing?.isRemedial ?? false;
                   const rNote = noteDraft[key] ?? existing?.rubricNote ?? "";
                   const isInvalid =
@@ -1852,7 +2022,34 @@ export default function GuruPage() {
                                 Tersimpan ✓
                               </span>
                             )}
+                            {absRecord && (
+                              <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded-full">
+                                Absen ({absRecord.status})
+                              </span>
+                            )}
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                evalLive.letter === "-"
+                                  ? "bg-amber-100 text-amber-800"
+                                  : evalLive.passed
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : "bg-rose-100 text-rose-800"
+                              }`}
+                            >
+                              {evalLive.letter} • {evalLive.levelLabel}
+                            </span>
                           </div>
+                          <p className="text-[11px] text-slate-500 mt-0.5">{evalLive.followUp}</p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDirty(true);
+                              setMakeUpDraft((p) => ({ ...p, [key]: !isSusulan }));
+                            }}
+                            className="mt-1 text-[10px] font-bold text-sky-700 underline"
+                          >
+                            {isSusulan ? "Batalkan Susulan (Isi Nilai)" : "Tandai Susulan"}
+                          </button>
                           {existing?.isRemedial && existing?.initialScore != null && (
                             <p className="text-[11px] font-semibold text-amber-700">
                               Awal: {existing.initialScore} → Remedial: {val}

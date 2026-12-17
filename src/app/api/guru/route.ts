@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { getPredicate } from "@/lib/constants";
 import { todayWib } from "@/lib/date";
+import { evaluateKktp } from "@/lib/kktp";
 
 function diffDays(dateStrA: string, dateStrB: string): number {
   const a = new Date(dateStrA + "T00:00:00Z").getTime();
@@ -238,6 +239,11 @@ export async function POST(req: Request) {
           teachingAssignmentId: ta.id,
           title: body.title,
           category: body.category || "FORMATIF",
+          approach: body.approach || "RUBRIK",
+          kktpThreshold: Number(body.kktpThreshold ?? 75),
+          thresholdC: Number(body.thresholdC ?? 65),
+          thresholdB: Number(body.thresholdB ?? body.kktpThreshold ?? 75),
+          thresholdA: Number(body.thresholdA ?? 88),
           maxScore: Number(body.maxScore || 100),
           date: body.date || today,
           isPublished: false,
@@ -266,14 +272,18 @@ export async function POST(req: Request) {
     const items = body.items as {
       topicId: string;
       studentId: string;
-      score: number;
+      score: number | null;
+      isMakeUp?: boolean;
       rubricNote?: string;
       isRemedial?: boolean;
       specialKkm?: number | null;
       inclusionNote?: string;
     }[];
 
+    const topicCache = new Map<string, any>();
+
     for (const item of items) {
+      if (item.isMakeUp || item.score === null || item.score === undefined) continue;
       const numScore = Number(item.score);
       if (!Number.isFinite(numScore) || numScore < 0 || numScore > 100) {
         return NextResponse.json(
@@ -284,13 +294,29 @@ export async function POST(req: Request) {
     }
 
     for (const item of items) {
-      const numScore = Number(item.score);
+      let topicCfg = topicCache.get(item.topicId);
+      if (!topicCfg) {
+        topicCfg = await prisma.assessmentTopic.findUnique({ where: { id: item.topicId } });
+        topicCache.set(item.topicId, topicCfg);
+      }
+
+      const isSusulan = Boolean(item.isMakeUp) || item.score === null || item.score === undefined;
+      const numScore = isSusulan ? null : Number(item.score);
+      const evalRes = evaluateKktp(numScore, topicCfg, isSusulan);
+
       const existing = await prisma.studentScore.findUnique({
         where: { topicId_studentId: { topicId: item.topicId, studentId: item.studentId } },
       });
 
       let initialScore: number | null = existing?.initialScore ?? null;
-      if (item.isRemedial && existing && existing.initialScore == null && existing.score !== numScore) {
+      if (
+        item.isRemedial &&
+        existing &&
+        existing.initialScore == null &&
+        existing.score != null &&
+        numScore !== null &&
+        existing.score !== numScore
+      ) {
         initialScore = existing.score;
       }
 
@@ -299,8 +325,10 @@ export async function POST(req: Request) {
         update: {
           score: numScore,
           initialScore,
-          predicate: getPredicate(numScore),
-          rubricNote: item.rubricNote || null,
+          gradeLetter: evalRes.letter,
+          isMakeUp: isSusulan,
+          predicate: evalRes.levelLabel,
+          rubricNote: item.rubricNote || evalRes.followUp,
           isRemedial: Boolean(item.isRemedial),
           specialKkm: item.specialKkm ? Number(item.specialKkm) : null,
           inclusionNote: item.inclusionNote || null,
@@ -310,8 +338,10 @@ export async function POST(req: Request) {
           studentId: item.studentId,
           score: numScore,
           initialScore: null,
-          predicate: getPredicate(numScore),
-          rubricNote: item.rubricNote || null,
+          gradeLetter: evalRes.letter,
+          isMakeUp: isSusulan,
+          predicate: evalRes.levelLabel,
+          rubricNote: item.rubricNote || evalRes.followUp,
           isRemedial: Boolean(item.isRemedial),
           specialKkm: item.specialKkm ? Number(item.specialKkm) : null,
           inclusionNote: item.inclusionNote || null,
@@ -369,7 +399,16 @@ export async function POST(req: Request) {
   if (body.action === "EDIT_TOPIC") {
     await prisma.assessmentTopic.update({
       where: { id: body.topicId },
-      data: { title: body.title, category: body.category },
+      data: {
+        title: body.title,
+        category: body.category,
+        approach: body.approach || undefined,
+        kktpThreshold: body.kktpThreshold !== undefined ? Number(body.kktpThreshold) : undefined,
+        thresholdC: body.thresholdC !== undefined ? Number(body.thresholdC) : undefined,
+        thresholdB: body.thresholdB !== undefined ? Number(body.thresholdB) : undefined,
+        thresholdA: body.thresholdA !== undefined ? Number(body.thresholdA) : undefined,
+        date: body.date || undefined,
+      },
     });
     return NextResponse.json({ ok: true });
   }

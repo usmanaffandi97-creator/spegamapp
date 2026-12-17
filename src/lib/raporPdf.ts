@@ -101,8 +101,10 @@ export function downloadRaporDigitalPdf(params: {
         });
       }
       const entry = subjectMap.get(ta.id)!;
-      if (sc.topic.category === "FORMATIF") entry.f.push(sc.score);
-      else entry.s.push(sc.score);
+      if (sc.score != null && !sc.isMakeUp) {
+        if (sc.topic.category === "FORMATIF") entry.f.push(sc.score);
+        else entry.s.push(sc.score);
+      }
     }
 
     mapelRows = Array.from(subjectMap.values()).map((entry, idx) => {

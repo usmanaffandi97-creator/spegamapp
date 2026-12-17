@@ -197,25 +197,44 @@ export default function SiswaPage() {
 
     if (set?.pemkotLogoDataUrl) {
       try {
-        doc.addImage(set.pemkotLogoDataUrl, "PNG", 20, 12, 20, 20);
+        doc.addImage(set.pemkotLogoDataUrl, "PNG", 14, 8.5, 19, 21);
       } catch {}
     }
     if (set?.schoolLogoDataUrl) {
       try {
-        doc.addImage(set.schoolLogoDataUrl, "PNG", 170, 12, 20, 20);
+        doc.addImage(set.schoolLogoDataUrl, "PNG", 176, 9, 20, 20);
       } catch {}
     }
 
-    doc.setFontSize(13);
-    doc.text("PEMERINTAH DAERAH / KOTA", 105, 19, { align: "center" });
-    doc.setFontSize(15);
-    doc.text((set?.schoolName || "SMP NEGERI 1 TERPADU").toUpperCase(), 105, 26, {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(11.5);
+    doc.text((set?.governmentHeader || "PEMERINTAH KOTA SEMARANG").toUpperCase(), 105, 12.5, {
       align: "center",
     });
-    doc.setFontSize(9);
-    doc.text(`${set?.address || ""} • NPSN: ${set?.npsn || ""}`, 105, 32, { align: "center" });
-    doc.setLineWidth(0.8);
-    doc.line(20, 37, 190, 37);
+    doc.text((set?.departmentHeader || "DINAS PENDIDIKAN").toUpperCase(), 105, 17.5, {
+      align: "center",
+    });
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(15);
+    doc.text((set?.schoolName || "SMP NEGERI 35 SEMARANG").toUpperCase(), 105, 23.5, {
+      align: "center",
+    });
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    const rawAddr = (set?.address || "Jl. Pendidikan No. 1").trim();
+    doc.text(/^alamat\s*:/i.test(rawAddr) ? rawAddr : `Alamat : ${rawAddr}`, 105, 28, {
+      align: "center",
+    });
+    doc.text(
+      `Email : ${set?.schoolEmail || "smpn35semarang@gmail.com"}  Website: ${set?.schoolWebsite || "smpn35.semarangkota.go.id"}`,
+      105,
+      31.8,
+      { align: "center" }
+    );
+    doc.setLineWidth(1.1);
+    doc.line(14, 34.2, 196, 34.2);
+    doc.setLineWidth(0.35);
+    doc.line(14, 35.4, 196, 35.4);
 
     doc.setFontSize(13);
     doc.text("SURAT KETERANGAN LULUS (SKL)", 105, 50, { align: "center" });
@@ -616,7 +635,9 @@ export default function SiswaPage() {
                       </p>
                       <p className="text-slate-500">{sc.topic?.title}</p>
                     </div>
-                    <span className="text-base font-extrabold text-emerald-700">{sc.score}</span>
+                    <span className="text-base font-extrabold text-emerald-700">
+                      {sc.isMakeUp || sc.score == null ? "Susulan (-)" : sc.score}
+                    </span>
                   </div>
                 ))
               )}
@@ -955,7 +976,11 @@ export default function SiswaPage() {
                                   </p>
                                 </div>
                                 <div className="text-right shrink-0">
-                                  <span className="text-lg font-extrabold text-emerald-700">{sc.score}</span>
+                                  <span className="text-lg font-extrabold text-emerald-700">
+                                    {sc.isMakeUp || sc.score == null
+                                      ? "Susulan (-)"
+                                      : `${sc.score} (${sc.gradeLetter || "-"})`}
+                                  </span>
                                   <p className="text-[11px] text-slate-500">{sc.predicate}</p>
                                 </div>
                               </div>
@@ -1306,9 +1331,27 @@ export default function SiswaPage() {
                 </div>
               </div>
             ) : (
-              <p className="text-sm text-slate-500">
-                Pengumuman & cetak SKL hanya tersedia selama periode resmi yang dibuka oleh Administrator.
-              </p>
+              <div className="space-y-3">
+                {settings?.sklOpenFrom && new Date(`${settings.sklOpenFrom}T00:00:00+07:00`).getTime() > Date.now() && (
+                  <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-center">
+                    <p className="text-xs font-bold text-amber-800">HITUNG MUNDUR KELULUSAN</p>
+                    <p className="text-xl font-extrabold text-amber-900 mt-1">
+                      {(() => {
+                        const diff = Math.max(
+                          0,
+                          new Date(`${settings.sklOpenFrom}T00:00:00+07:00`).getTime() - Date.now()
+                        );
+                        const days = Math.floor(diff / 86400000);
+                        const hours = Math.floor((diff % 86400000) / 3600000);
+                        return `${days} Hari ${hours} Jam Lagi (${settings.sklOpenFrom})`;
+                      })()}
+                    </p>
+                  </div>
+                )}
+                <p className="text-sm text-slate-500">
+                  Pengumuman & cetak SKL hanya tersedia selama periode resmi yang dibuka oleh Administrator.
+                </p>
+              </div>
             )}
           </div>
 

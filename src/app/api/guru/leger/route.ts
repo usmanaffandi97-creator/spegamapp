@@ -55,7 +55,12 @@ export async function GET(req: Request) {
   const rows = assignment.classroom.students.map((student, idx) => {
     const topicScores = topics.map((t) => {
       const sc = t.scores.find((s) => s.studentId === student.id);
-      return { score: sc ? sc.score : 0, category: t.category, specialKkm: sc?.specialKkm };
+      return {
+        score: sc && sc.score != null && !sc.isMakeUp ? sc.score : null,
+        isMakeUp: Boolean(sc?.isMakeUp),
+        category: t.category,
+        specialKkm: sc?.specialKkm,
+      };
     });
 
     const isSumatif = (cat: string) =>
@@ -64,11 +69,11 @@ export async function GET(req: Request) {
     let avg = 0;
     if (assignment.useWeightedScore) {
       const formVals = topicScores
-        .filter((x) => !isSumatif(x.category) && x.score > 0)
-        .map((x) => x.score);
+        .filter((x) => !isSumatif(x.category) && x.score !== null)
+        .map((x) => x.score as number);
       const sumVals = topicScores
-        .filter((x) => isSumatif(x.category) && x.score > 0)
-        .map((x) => x.score);
+        .filter((x) => isSumatif(x.category) && x.score !== null)
+        .map((x) => x.score as number);
       const fAvg = formVals.length ? formVals.reduce((a, b) => a + b, 0) / formVals.length : 0;
       const sAvg = sumVals.length ? sumVals.reduce((a, b) => a + b, 0) / sumVals.length : 0;
       if (formVals.length && sumVals.length) {
@@ -77,17 +82,17 @@ export async function GET(req: Request) {
         avg = fAvg || sAvg;
       }
     } else {
-      const validScores = topicScores.map((x) => x.score).filter((v) => v > 0);
+      const validScores = topicScores.map((x) => x.score).filter((v): v is number => v !== null);
       avg = validScores.length > 0 ? validScores.reduce((a, b) => a + b, 0) / validScores.length : 0;
     }
     avg = Math.round(avg);
 
     const formValsAll = topicScores
-      .filter((x) => !isSumatif(x.category) && x.score > 0)
-      .map((x) => x.score);
+      .filter((x) => !isSumatif(x.category) && x.score !== null)
+      .map((x) => x.score as number);
     const sumValsAll = topicScores
-      .filter((x) => isSumatif(x.category) && x.score > 0)
-      .map((x) => x.score);
+      .filter((x) => isSumatif(x.category) && x.score !== null)
+      .map((x) => x.score as number);
     const formativeAvg = formValsAll.length
       ? Math.round(formValsAll.reduce((a, b) => a + b, 0) / formValsAll.length)
       : 0;
@@ -96,18 +101,18 @@ export async function GET(req: Request) {
       : 0;
 
     const kkm = topicScores.find((x) => x.specialKkm)?.specialKkm ?? assignment.subject.kkm;
-    const hasMissing = topicScores.some((x) => x.score === 0);
+    const hasMissing = topicScores.some((x) => x.score === null);
     const att = assignment.attitudeScores.find((a) => a.studentId === student.id);
 
     return {
       no: idx + 1,
       nis: student.nis,
       nama: student.name,
-      topicScores: topicScores.map((x) => x.score),
+      topicScores: topicScores.map((x) => (x.score !== null ? x.score : 0)),
       formativeAvg,
       sumativeAvg,
       rataRata: avg,
-      statusKkm: hasMissing ? "Belum Lengkap" : avg >= kkm ? "Tuntas" : "Belum Tuntas",
+      statusKkm: hasMissing ? "Belum Lengkap (Susulan)" : avg >= kkm ? "Tuntas" : "Belum Tuntas",
       sikap: att?.predicate || "Baik",
       catatanSikap: att?.note || "-",
     };

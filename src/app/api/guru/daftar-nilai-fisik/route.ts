@@ -76,12 +76,12 @@ export async function GET(req: Request) {
     const oldScores = singleTopic
       ? (() => {
           const sc = singleTopic.scores.find((s) => s.studentId === st.id);
-          return [sc ? String(sc.score) : ""];
+          return [sc && sc.score != null ? String(sc.score) : sc?.isMakeUp ? "Susulan" : ""];
         })()
       : isLanjutan
         ? topics.map((t) => {
             const sc = t.scores.find((s) => s.studentId === st.id);
-            return sc ? String(sc.score) : "";
+            return sc && sc.score != null ? String(sc.score) : sc?.isMakeUp ? "Susulan" : "";
           })
         : [];
 

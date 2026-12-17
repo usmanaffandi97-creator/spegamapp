@@ -238,6 +238,11 @@ model AssessmentTopic {
   teachingAssignmentId String
   title                String
   category             String             @default("FORMATIF") // FORMATIF, SUMATIF, PRAKTIK, PROYEK
+  approach             String             @default("RUBRIK") // RUBRIK, INTERVAL, SKALA
+  kktpThreshold        Int                @default(75)
+  thresholdC           Int                @default(65)
+  thresholdB           Int                @default(75)
+  thresholdA           Int                @default(88)
   maxScore             Int                @default(100)
   date                 String
   isPublished          Boolean            @default(false)
@@ -249,9 +254,11 @@ model StudentScore {
   id            String          @id @default(cuid())
   topicId       String
   studentId     String
-  score         Float
+  score         Float?
   initialScore  Float?
-  predicate     String // Sangat Baik, Baik, Cukup, Perlu Bimbingan
+  gradeLetter   String?         // A, B, C, D, -
+  isMakeUp      Boolean         @default(false)
+  predicate     String          // Sangat Baik, Baik, Cukup, Perlu Bimbingan, Susulan
   rubricNote    String?
   isRemedial    Boolean         @default(false)
   specialKkm    Int?

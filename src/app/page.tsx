@@ -112,28 +112,6 @@ export default function LoginPage() {
                 </div>
               ))}
             </div>
-
-            {/* Papan Pengumuman Sekolah */}
-            {info?.announcements && info.announcements.length > 0 && (
-              <div className="pt-2 space-y-2.5">
-                <p className="text-xs font-bold uppercase tracking-wider text-emerald-200 flex items-center gap-1.5">
-                  <Megaphone className="h-4 w-4 text-amber-300" /> Pengumuman Sekolah Terbaru
-                </p>
-                <div className="space-y-2">
-                  {info.announcements.slice(0, 3).map((a) => (
-                    <div
-                      key={a.id}
-                      className="text-xs sm:text-sm bg-white/10 border border-white/15 p-3 rounded-2xl"
-                    >
-                      <p className="font-bold text-white">{a.title}</p>
-                      {a.content && (
-                        <p className="text-emerald-100/80 text-xs mt-0.5 line-clamp-2">{a.content}</p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
 
           <p className="text-xs text-emerald-200/70">

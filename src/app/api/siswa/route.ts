@@ -163,10 +163,12 @@ export async function GET() {
       });
     }
     const entry = subjectMap.get(ta.id)!;
-    if (sc.topic.category === "FORMATIF") {
-      entry.formatifScores.push(sc.score);
-    } else {
-      entry.sumatifScores.push(sc.score);
+    if (sc.score != null && !sc.isMakeUp) {
+      if (sc.topic.category === "FORMATIF") {
+        entry.formatifScores.push(sc.score);
+      } else {
+        entry.sumatifScores.push(sc.score);
+      }
     }
   }
 

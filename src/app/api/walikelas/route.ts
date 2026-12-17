@@ -164,5 +164,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true });
   }
 
+  if (body.action === "UPDATE_ATTENDANCE_STATUS") {
+    await prisma.attendanceRecord.update({
+      where: { id: body.attendanceId },
+      data: {
+        status: body.status,
+        note: body.note || "Diperbarui oleh Wali Kelas",
+        validatedByHomeroom: true,
+      },
+    });
+    return NextResponse.json({ ok: true });
+  }
+
   return NextResponse.json({ error: "Aksi tidak dikenali" }, { status: 400 });
 }

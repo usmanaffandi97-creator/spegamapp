@@ -628,6 +628,55 @@ export default function WaliKelasPage() {
                           </button>
                         </div>
 
+                        {/* Ubah Alpha ke Sakit / Izin */}
+                        {st.attendances.some((a: any) => a.status === "ALPA") && (
+                          <div className="pt-2 border-t border-slate-100 space-y-1.5 text-xs">
+                            <p className="font-bold text-rose-700">
+                              Catatan Alpa (Ubah ke Sakit / Izin jika ada konfirmasi orang tua):
+                            </p>
+                            <div className="space-y-1 max-h-36 overflow-y-auto">
+                              {st.attendances
+                                .filter((a: any) => a.status === "ALPA")
+                                .slice(0, 6)
+                                .map((a: any) => (
+                                  <div
+                                    key={a.id}
+                                    className="p-2 rounded-xl bg-rose-50 border border-rose-200 flex flex-wrap items-center justify-between gap-2"
+                                  >
+                                    <span>
+                                      {a.date} ({a.sessionHours || a.type}) — ALPA
+                                    </span>
+                                    <div className="flex gap-1.5">
+                                      {(["SAKIT", "IZIN"] as const).map((newSt) => (
+                                        <button
+                                          key={newSt}
+                                          type="button"
+                                          onClick={async () => {
+                                            await fetch("/api/walikelas", {
+                                              method: "POST",
+                                              headers: { "Content-Type": "application/json" },
+                                              body: JSON.stringify({
+                                                action: "UPDATE_ATTENDANCE_STATUS",
+                                                attendanceId: a.id,
+                                                status: newSt,
+                                                note: `Diubah Wali Kelas dari ALPA ke ${newSt} (konfirmasi orang tua)`,
+                                              }),
+                                            });
+                                            showToast(`Status ${a.date} diubah menjadi ${newSt}!`);
+                                            load();
+                                          }}
+                                          className="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-bold text-slate-800 hover:bg-emerald-50"
+                                        >
+                                          Ubah ke {newSt}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </div>
+                                ))}
+                            </div>
+                          </div>
+                        )}
+
                         {/* Riwayat Ketertiban & Pulang Cepat */}
                         <div className="grid md:grid-cols-2 gap-3 pt-2 border-t border-slate-100 text-xs">
                           <div className="space-y-1.5">

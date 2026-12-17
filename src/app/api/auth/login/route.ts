@@ -7,10 +7,25 @@ import { ROLE_HOME_PATH } from "@/lib/constants";
 export async function POST(req: Request) {
   try {
     const { username, password } = await req.json();
-    const user = await prisma.user.findUnique({
-      where: { username: String(username || "").trim() },
+    const ident = String(username || "").trim();
+    let user = await prisma.user.findUnique({
+      where: { username: ident },
       include: { roles: true },
     });
+    if (!user && ident) {
+      const teacher = await prisma.teacher.findUnique({
+        where: { nip: ident },
+        include: { user: { include: { roles: true } } },
+      });
+      if (teacher?.user) user = teacher.user;
+    }
+    if (!user && ident) {
+      const student = await prisma.student.findFirst({
+        where: { OR: [{ nis: ident }, { nisn: ident }] },
+        include: { user: { include: { roles: true } } },
+      });
+      if (student?.user) user = student.user;
+    }
 
     if (!user || !user.isActive) {
       return NextResponse.json(

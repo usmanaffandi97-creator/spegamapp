@@ -46,7 +46,10 @@ export async function GET() {
       pct >= 80 ? "Sangat Baik" : pct >= 55 ? "Baik" : "Perlu Pembiasaan";
     const isLowPriority = totalLogs < 3 || pct < 55;
     const belowKkmCount = st.scores.filter(
-      (sc) => sc.score < (sc.topic?.teachingAssignment?.subject?.kkm ?? 75)
+      (sc) =>
+        sc.score != null &&
+        !sc.isMakeUp &&
+        sc.score < (sc.topic?.teachingAssignment?.subject?.kkm ?? 75)
     ).length;
     const unverifiedLogsCount = st.habit7Logs.filter((l) => !l.parentVerified).length;
     const accLogsCount = st.habit7Logs.filter((l) => Boolean(l.teacherFeedback)).length;
