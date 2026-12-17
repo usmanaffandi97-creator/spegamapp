@@ -17,7 +17,8 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const assignmentId = searchParams.get("assignmentId");
   const format = (searchParams.get("format") || "pdf").toLowerCase();
-  const variant = (searchParams.get("variant") || "kosong").toLowerCase(); // kosong | lanjutan
+  const variant = (searchParams.get("variant") || "kosong").toLowerCase(); // kosong | lanjutan | topik
+  const topicId = searchParams.get("topicId");
   const isPreview = searchParams.get("preview") === "1";
 
   if (!assignmentId) {
@@ -56,20 +57,37 @@ export async function GET(req: Request) {
   }
 
   const isLanjutan = variant === "lanjutan";
+  const singleTopic =
+    (variant === "topik" || topicId) && topicId
+      ? assignment.assessmentTopics.find((t) => t.id === topicId)
+      : null;
   const topics = assignment.assessmentTopics;
-  const blankCols = isLanjutan ? ["K1", "K2", "K3"] : ["N1", "N2", "N3", "N4", "N5", "N6"];
+  const blankCols = singleTopic
+    ? [singleTopic.title]
+    : isLanjutan
+      ? ["K1", "K2", "K3"]
+      : ["N1", "N2", "N3", "N4", "N5", "N6"];
 
   const rows = assignment.classroom.students.map((st, idx) => {
     const hasInclusion = topics.some((t) =>
       t.scores.some((s) => s.studentId === st.id && (s.specialKkm || s.inclusionNote))
     );
     const displayName = hasInclusion ? `${st.name} *` : st.name;
-    const oldScores = isLanjutan
-      ? topics.map((t) => {
-          const sc = t.scores.find((s) => s.studentId === st.id);
-          return sc ? String(sc.score) : "";
-        })
-      : [];
+    const oldScores = singleTopic
+      ? (() => {
+          const sc = singleTopic.scores.find((s) => s.studentId === st.id);
+          return [sc ? String(sc.score) : ""];
+        })()
+      : isLanjutan
+        ? topics.map((t) => {
+            const sc = t.scores.find((s) => s.studentId === st.id);
+            return sc ? String(sc.score) : "";
+          })
+        : [];
+
+    const singleNote = singleTopic
+      ? singleTopic.scores.find((s) => s.studentId === st.id)?.rubricNote || ""
+      : "";
 
     return {
       no: idx + 1,
@@ -77,14 +95,16 @@ export async function GET(req: Request) {
       nama: displayName,
       lp: st.gender || "L",
       oldScores,
-      blanks: blankCols.map(() => ""),
-      catatan: "",
+      blanks: singleTopic ? [] : blankCols.map(() => ""),
+      catatan: singleNote,
     };
   });
 
-  const headers = isLanjutan
-    ? ["No", "NIS", "Nama Siswa", "L/P", ...topics.map((t) => t.title), ...blankCols, "Catatan"]
-    : ["No", "NIS", "Nama Siswa", "L/P", ...blankCols, "Catatan"];
+  const headers = singleTopic
+    ? ["No", "NIS", "Nama Siswa", "L/P", singleTopic.title, "Predikat / Catatan"]
+    : isLanjutan
+      ? ["No", "NIS", "Nama Siswa", "L/P", ...topics.map((t) => t.title), ...blankCols, "Catatan"]
+      : ["No", "NIS", "Nama Siswa", "L/P", ...blankCols, "Catatan"];
 
   const fileBase = `Daftar_Nilai_Fisik_${assignment.subject.code}_${assignment.classroom.name}`;
 
@@ -112,7 +132,9 @@ export async function GET(req: Request) {
   const doc = new jsPDF({ orientation: "portrait", format: "a4" });
   const startY = drawKedinasanPdfHeader(doc, {
     settings,
-    title: `DAFTAR PENILAIAN FISIK (${isLanjutan ? "LANJUTAN" : "LEMBAR KOSONG"})`,
+    title: singleTopic
+      ? `DAFTAR NILAI TOPIK: ${singleTopic.title}`
+      : `DAFTAR PENILAIAN FISIK (${isLanjutan ? "LANJUTAN" : "LEMBAR KOSONG"})`,
     subtitle: `Mapel: ${assignment.subject.name} • Kelas: ${assignment.classroom.name} • TA: ${settings?.academicYear || "-"} (${settings?.semester || "-"})`,
     metaLine: `Guru Pengampu: ${assignment.teacher.name} • KKM: ${assignment.subject.kkm}`,
   });

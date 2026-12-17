@@ -159,11 +159,14 @@ export default function AdminPage() {
 
   if (!data) return <div className="p-8 text-slate-500 text-sm">Memuat Panel Administrator...</div>;
 
-  const filteredStudents = (data.students || []).filter(
-    (s: any) =>
-      s.name.toLowerCase().includes(studentSearch.toLowerCase()) ||
-      s.nis.includes(studentSearch)
-  );
+  const filteredStudents = (data.students || []).filter((s: any) => {
+    const q = studentSearch.toLowerCase();
+    return (
+      s.name.toLowerCase().includes(q) ||
+      s.nis.includes(studentSearch) ||
+      (s.user?.username || "").toLowerCase().includes(q)
+    );
+  });
 
   return (
     <div className="space-y-6">
@@ -635,7 +638,12 @@ export default function AdminPage() {
                           }
                         />
                       </td>
-                      <td className="p-2.5 border text-xs">{s.nis}</td>
+                      <td className="p-2.5 border text-xs">
+                        <div>{s.nis}</div>
+                        <div className="text-[11px] text-slate-500">
+                          User: {s.user?.username || s.nis}
+                        </div>
+                      </td>
                       <td className="p-2.5 border font-semibold">{s.name}</td>
                       <td className="p-2.5 border">{s.classroom?.name || "-"}</td>
                       <td className="p-2.5 border">
@@ -892,6 +900,7 @@ export default function AdminPage() {
                     !q ||
                     t.name.toLowerCase().includes(q) ||
                     (t.nip || "").toLowerCase().includes(q) ||
+                    (t.user?.username || "").toLowerCase().includes(q) ||
                     (t.position || "").toLowerCase().includes(q);
                   const st = t.status || (t.isActive ? "AKTIF" : "KELUAR");
                   const matchSt = teacherStatusFilter === "ALL" || st === teacherStatusFilter;

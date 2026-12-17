@@ -9,9 +9,13 @@ datasource db {
 
 model SchoolSettings {
   id                     String  @id @default("default")
+  governmentHeader       String  @default("PEMERINTAH KOTA SEMARANG")
+  departmentHeader       String  @default("DINAS PENDIDIKAN")
   schoolName             String  @default("SMP Negeri 1 Terpadu")
   npsn                   String  @default("20500001")
   address                String  @default("Jl. Pendidikan No. 1, Kota")
+  schoolEmail            String? @default("smpn35semarang@gmail.com")
+  schoolWebsite          String? @default("smpn35.semarangkota.go.id")
   principalName          String  @default("Drs. H. Hendra Kusuma, M.Pd.")
   principalNip           String  @default("197001011995031001")
   academicYear           String  @default("2026/2027")

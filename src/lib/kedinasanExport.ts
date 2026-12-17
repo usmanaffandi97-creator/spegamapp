@@ -3,9 +3,13 @@ import { jsPDF } from "jspdf";
 import { todayWib } from "@/lib/date";
 
 export interface KedinasanSettings {
+  governmentHeader?: string | null;
+  departmentHeader?: string | null;
   schoolName?: string | null;
   npsn?: string | null;
   address?: string | null;
+  schoolEmail?: string | null;
+  schoolWebsite?: string | null;
   principalName?: string | null;
   principalNip?: string | null;
   academicYear?: string | null;
@@ -43,39 +47,46 @@ export function drawKedinasanPdfHeader(
   const pageW = doc.internal.pageSize.getWidth();
   const centerX = pageW / 2;
 
-  tryAddImage(doc, settings?.pemkotLogoDataUrl, 14, 9, 16, 16);
-  tryAddImage(doc, settings?.schoolLogoDataUrl, pageW - 30, 9, 16, 16);
+  tryAddImage(doc, settings?.pemkotLogoDataUrl, 14, 8.5, 19, 21);
+  tryAddImage(doc, settings?.schoolLogoDataUrl, pageW - 34, 9, 20, 20);
 
   doc.setTextColor(15, 23, 42);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(9.5);
-  doc.text("PEMERINTAH DAERAH / DINAS PENDIDIKAN", centerX, 13, { align: "center" });
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(11.5);
+  doc.text((settings?.governmentHeader || "PEMERINTAH KOTA SEMARANG").toUpperCase(), centerX, 12.5, {
+    align: "center",
+  });
+  doc.text((settings?.departmentHeader || "DINAS PENDIDIKAN").toUpperCase(), centerX, 17.5, {
+    align: "center",
+  });
 
-  doc.setFontSize(13);
-  doc.text((settings?.schoolName || "SMP NEGERI 1 TERPADU").toUpperCase(), centerX, 19, {
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(15);
+  doc.text((settings?.schoolName || "SMP NEGERI 35 SEMARANG").toUpperCase(), centerX, 23.5, {
     align: "center",
   });
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8.5);
-  doc.text(
-    `${settings?.address || "Jl. Pendidikan No. 1"} • NPSN: ${settings?.npsn || "-"}`,
-    centerX,
-    24.5,
-    { align: "center" }
-  );
+  const rawAddr = (settings?.address || "Jl. Pendidikan No. 1").trim();
+  const addrLine = /^alamat\s*:/i.test(rawAddr) ? rawAddr : `Alamat : ${rawAddr}`;
+  doc.text(addrLine, centerX, 28, { align: "center" });
+
+  const email = settings?.schoolEmail || "smpn35semarang@gmail.com";
+  const website = settings?.schoolWebsite || "smpn35.semarangkota.go.id";
+  doc.text(`Email : ${email}  Website: ${website}`, centerX, 31.8, { align: "center" });
 
   doc.setDrawColor(15, 23, 42);
-  doc.setLineWidth(0.8);
-  doc.line(14, 28, pageW - 14, 28);
-  doc.setLineWidth(0.3);
-  doc.line(14, 29.2, pageW - 14, 29.2);
+  doc.setLineWidth(1.1);
+  doc.line(14, 34.2, pageW - 14, 34.2);
+  doc.setLineWidth(0.35);
+  doc.line(14, 35.4, pageW - 14, 35.4);
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(11);
-  doc.text(title.toUpperCase(), centerX, 36, { align: "center" });
+  doc.text(title.toUpperCase(), centerX, 42, { align: "center" });
 
-  let nextY = 41.5;
+  let nextY = 47;
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   if (subtitle) {
@@ -158,25 +169,32 @@ export async function buildKedinasanExcel(params: {
   const ws = wb.addWorksheet(sheetName.slice(0, 31));
   const colCount = Math.max(headers.length, 4);
 
-  const r1 = ws.addRow([(settings?.schoolName || "SMP NEGERI 1 TERPADU").toUpperCase()]);
+  const r0 = ws.addRow([
+    `${(settings?.governmentHeader || "PEMERINTAH KOTA SEMARANG").toUpperCase()} — ${(settings?.departmentHeader || "DINAS PENDIDIKAN").toUpperCase()}`,
+  ]);
   ws.mergeCells(1, 1, 1, colCount);
-  r1.font = { bold: true, size: 13 };
+  r0.font = { size: 10.5 };
+  r0.alignment = { horizontal: "center" };
+
+  const r1 = ws.addRow([(settings?.schoolName || "SMP NEGERI 35 SEMARANG").toUpperCase()]);
+  ws.mergeCells(2, 1, 2, colCount);
+  r1.font = { bold: true, size: 13.5 };
   r1.alignment = { horizontal: "center" };
 
   const r2 = ws.addRow([
-    `${settings?.address || "Jl. Pendidikan No. 1"} • NPSN: ${settings?.npsn || "-"}`,
+    `Alamat : ${settings?.address || "-"} • Email : ${settings?.schoolEmail || "-"} • Website: ${settings?.schoolWebsite || "-"}`,
   ]);
-  ws.mergeCells(2, 1, 2, colCount);
-  r2.font = { size: 9.5 };
+  ws.mergeCells(3, 1, 3, colCount);
+  r2.font = { size: 9 };
   r2.alignment = { horizontal: "center" };
 
   const r3 = ws.addRow([title.toUpperCase()]);
-  ws.mergeCells(3, 1, 3, colCount);
+  ws.mergeCells(4, 1, 4, colCount);
   r3.font = { bold: true, size: 11 };
   r3.alignment = { horizontal: "center" };
 
   const r4 = ws.addRow([subtitle]);
-  ws.mergeCells(4, 1, 4, colCount);
+  ws.mergeCells(5, 1, 5, colCount);
   r4.font = { italic: true, size: 9.5 };
   r4.alignment = { horizontal: "center" };
 

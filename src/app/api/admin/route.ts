@@ -119,9 +119,13 @@ export async function POST(req: Request) {
     const updated = await prisma.schoolSettings.upsert({
       where: { id: "default" },
       update: {
+        governmentHeader: body.governmentHeader || undefined,
+        departmentHeader: body.departmentHeader || undefined,
         schoolName: body.schoolName,
         npsn: body.npsn,
         address: body.address,
+        schoolEmail: body.schoolEmail !== undefined ? body.schoolEmail : undefined,
+        schoolWebsite: body.schoolWebsite !== undefined ? body.schoolWebsite : undefined,
         principalName: body.principalName,
         principalNip: body.principalNip,
         academicYear: body.academicYear,

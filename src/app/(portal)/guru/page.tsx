@@ -58,6 +58,7 @@ const SMART_CHIPS = [
 
 export default function GuruPage() {
   const [pdfPreview, setPdfPreview] = useState<{ pdfUrl: string; xlsxUrl?: string; title: string } | null>(null);
+  const [fisikTopicId, setFisikTopicId] = useState("");
   const [data, setData] = useState<any>(null);
   const [accessError, setAccessError] = useState("");
   const [selectedId, setSelectedId] = useState("");
@@ -2436,6 +2437,50 @@ export default function GuruPage() {
                   </a>
                 </div>
               </div>
+
+              {(active.assessmentTopics || []).length > 0 && (
+                <div className="p-3.5 rounded-2xl bg-emerald-50/60 border border-emerald-200 space-y-2">
+                  <p className="font-bold text-sm text-emerald-950">
+                    3. Cetak 1 Topik / 1 Pertemuan
+                  </p>
+                  <select
+                    value={fisikTopicId || active.assessmentTopics?.[0]?.id || ""}
+                    onChange={(e) => setFisikTopicId(e.target.value)}
+                    className="w-full border rounded-xl px-3 py-2 text-xs bg-white"
+                  >
+                    {(active.assessmentTopics || []).map((tp: any) => (
+                      <option key={tp.id} value={tp.id}>
+                        {tp.title} ({tp.category})
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const tId = fisikTopicId || active.assessmentTopics?.[0]?.id;
+                        if (!tId) return;
+                        setFisikModalOpen(false);
+                        setPdfPreview({
+                          pdfUrl: `/api/guru/daftar-nilai-fisik?assignmentId=${active.id}&variant=topik&topicId=${tId}&format=pdf`,
+                          xlsxUrl: `/api/guru/daftar-nilai-fisik?assignmentId=${active.id}&variant=topik&topicId=${tId}&format=xlsx`,
+                          title: `Pratinjau Daftar Nilai 1 Topik — ${active.classroom.name}`,
+                        });
+                      }}
+                      className="flex-1 text-center bg-rose-600 text-white text-xs font-bold py-2 rounded-xl"
+                    >
+                      Preview & Cetak PDF (A4)
+                    </button>
+                    <a
+                      href={`/api/guru/daftar-nilai-fisik?assignmentId=${active.id}&variant=topik&topicId=${fisikTopicId || active.assessmentTopics?.[0]?.id || ""}&format=xlsx`}
+                      onClick={() => setFisikModalOpen(false)}
+                      className="flex-1 text-center bg-emerald-600 text-white text-xs font-bold py-2 rounded-xl"
+                    >
+                      Unduh Excel (.XLSX)
+                    </a>
+                  </div>
+                </div>
+              )}
             </div>
 
             <button
