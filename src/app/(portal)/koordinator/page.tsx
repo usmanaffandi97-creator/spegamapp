@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { PdfPreviewModal } from "@/components/PdfPreviewModal";
+import { TemplateImportBar } from "@/components/TemplateImportBar";
 import {
   Compass,
   Check,
@@ -173,7 +174,7 @@ export default function KoordinatorPage() {
             <Compass className="h-5 w-5 text-emerald-600" />
             Radar Kesiswaan — Koordinator Ekstrakurikuler
           </h1>
-          <div className="hidden md:flex flex-wrap gap-1.5">
+          <div className="hidden flex-wrap gap-1.5">
             {[
               { id: "radar", label: "Radar & Peringatan", icon: AlertTriangle },
               {
@@ -663,6 +664,31 @@ export default function KoordinatorPage() {
             >
               Simpan Penempatan
             </button>
+            <div className="pt-3 border-t border-slate-200">
+              <TemplateImportBar
+                type="ekskul"
+                label={`Import Anggota Massal ke Ekskul Terpilih (${
+                  (data.extracurriculars || []).find((e: any) => e.id === assignForm.extracurricularId)?.name || "-"
+                }):`}
+                onParsedRows={async (parsed) => {
+                  const rows = parsed.map(([nis, name]) => ({ nis, name }));
+                  const res = await fetch("/api/koordinator", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      action: "IMPORT_MEMBERS_BULK",
+                      extracurricularId: assignForm.extracurricularId,
+                      rows,
+                    }),
+                  });
+                  const d = await res.json();
+                  if (res.ok) {
+                    showToast(`${d.count || 0} anggota berhasil diimpor ke ekskul!`);
+                    await load();
+                  }
+                }}
+              />
+            </div>
           </div>
 
           <div className="bg-white rounded-3xl border p-6 shadow-sm space-y-3">

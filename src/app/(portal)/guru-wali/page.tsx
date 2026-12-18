@@ -99,7 +99,7 @@ export default function GuruWaliPage() {
             Pendampingan karakter, akademik, & ketertiban siswa binaan (Permendikdasmen 11/2025).
           </p>
         </div>
-        <div className="hidden md:flex items-center gap-1.5">
+        <div className="hidden items-center gap-1.5">
           {[
             { id: "beranda", label: "Beranda", icon: Home },
             { id: "binaan", label: `Siswa Binaan (${mentees.length})`, icon: Users },

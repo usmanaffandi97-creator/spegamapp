@@ -356,7 +356,7 @@ export default function SiswaPage() {
         </div>
 
         {/* Tab Kapsul Desktop (di HP pindah ke Navigasi Bawah) */}
-        <div className="hidden md:flex flex-wrap gap-2">
+        <div className="hidden flex-wrap gap-2">
           {[
             { id: "beranda", label: "Beranda", icon: Home },
             { id: "habit", label: "7 Kebiasaan", icon: CheckCircle2 },

@@ -181,7 +181,7 @@ export default function TatibPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="hidden md:flex gap-1.5">
+          <div className="hidden gap-1.5">
             {[
               { id: "catat", label: "Catat & QR", icon: QrCode },
               { id: "laporan", label: `Laporan Guru (${data.referrals?.length || 0})`, icon: ClipboardList },

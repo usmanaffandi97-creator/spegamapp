@@ -1,6 +1,7 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef } from "react";
+import { usePortalNav } from "./PortalNavContext";
 
 export interface MobileNavItem {
   id: string;
@@ -17,6 +18,25 @@ export function MobileBottomNav({
   activeId: string;
   onChange: (id: string) => void;
 }) {
+  const { setNav, clearNav } = usePortalNav();
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const itemsKey = items.map((i) => `${i.id}:${i.label}`).join("|");
+
+  useEffect(() => {
+    setNav({
+      items: itemsRef.current,
+      activeId,
+      onChange: (id) => onChangeRef.current(id),
+    });
+  }, [itemsKey, activeId, setNav]);
+
+  useEffect(() => {
+    return () => clearNav();
+  }, [clearNav]);
+
   return (
     <nav className="md:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur border-t border-slate-200 px-1.5 py-1.5 flex items-center justify-around gap-1 z-40 shadow-[0_-4px_20px_rgba(15,23,42,0.06)] print:hidden">
       {items.map((item) => {

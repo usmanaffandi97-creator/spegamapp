@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { PdfPreviewModal } from "@/components/PdfPreviewModal";
+import { TemplateImportBar } from "@/components/TemplateImportBar";
 import { evaluateKktp } from "@/lib/kktp";
 import {
   BookOpen,
@@ -591,7 +592,7 @@ export default function GuruPage() {
           </div>
         )}
 
-        <div className="hidden md:flex gap-2 overflow-x-auto pt-1">
+        <div className="hidden gap-2 overflow-x-auto pt-1">
           {[
             { id: "beranda", label: "Beranda", icon: Home },
             { id: "presensi", label: "Presensi KBM", icon: ClipboardList },
@@ -2523,6 +2524,27 @@ export default function GuruPage() {
                 </option>
               ))}
             </select>
+            <TemplateImportBar
+              type="nilai"
+              label="Unduh Template atau Upload File Nilai (.xlsx / .csv):"
+              onParsedRows={(parsed) => {
+                const nextDraft = { ...scoreDraft };
+                let matched = 0;
+                parsed.forEach((cols) => {
+                  const nisRaw = (cols[0] || "").trim();
+                  const scoreRaw = (cols[cols.length - 1] || "").trim();
+                  const st = active.classroom.students.find((s: any) => s.nis === nisRaw);
+                  if (st && scoreRaw && !isNaN(Number(scoreRaw))) {
+                    nextDraft[`${importTopicId}_${st.id}`] = scoreRaw;
+                    matched++;
+                  }
+                });
+                setScoreDraft(nextDraft);
+                setDirty(true);
+                setImportModalOpen(false);
+                showToast(`${matched} nilai dari file berhasil ditempel! Klik Simpan Semua Nilai.`);
+              }}
+            />
             <textarea
               rows={5}
               value={importText}

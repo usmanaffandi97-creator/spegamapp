@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { PdfPreviewModal } from "@/components/PdfPreviewModal";
+import { TemplateImportBar } from "@/components/TemplateImportBar";
 import {
   Trophy,
   Camera,
@@ -441,7 +442,28 @@ export default function PelatihPage() {
 
       {/* TAB 2: ANTREAN WAITING LIST / SELEKSI */}
       {tab === "antrean" && (
-        <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-3">
+        <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-4">
+          <TemplateImportBar
+            type="ekskul"
+            label={`Import Anggota Massal ke ${active.name} (Excel / CSV):`}
+            onParsedRows={async (parsed) => {
+              const rows = parsed.map(([nis, name]) => ({ nis, name }));
+              const res = await fetch("/api/pelatih", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  action: "IMPORT_MEMBERS_BULK",
+                  extracurricularId: active.id,
+                  rows,
+                }),
+              });
+              const d = await res.json();
+              if (res.ok) {
+                showToast(`${d.count || 0} anggota berhasil diimpor ke ${active.name}!`);
+                await load();
+              }
+            }}
+          />
           <h2 className="font-bold text-base">Daftar Tunggu & Seleksi Peserta</h2>
           {queueMembers.length === 0 ? (
             <p className="text-sm text-slate-400">Tidak ada antrean peserta baru.</p>

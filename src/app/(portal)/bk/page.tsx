@@ -106,7 +106,7 @@ export default function BkPage() {
           </p>
         </div>
 
-        <div className="hidden md:flex flex-wrap gap-2">
+        <div className="hidden flex-wrap gap-2">
           {[
             { id: "konseling", label: "Konseling & Janji Siswa" },
             { id: "kritis", label: `Poin Kritis (${criticalStudents.length})` },

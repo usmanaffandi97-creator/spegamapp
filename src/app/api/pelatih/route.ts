@@ -256,5 +256,30 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true });
   }
 
+  if (body.action === "IMPORT_MEMBERS_BULK") {
+    const rows = (body.rows || []) as { nis?: string; name?: string }[];
+    const exId = body.extracurricularId;
+    if (!exId) {
+      return NextResponse.json({ error: "Pilih ekstrakurikuler terlebih dahulu." }, { status: 400 });
+    }
+    const allStudents = await prisma.student.findMany({ where: { status: "AKTIF" } });
+    let count = 0;
+    for (const r of rows) {
+      const nis = String(r.nis || "").trim();
+      const name = String(r.name || "").trim().toLowerCase();
+      const st = allStudents.find(
+        (s) => (nis && s.nis === nis) || (name && s.name.toLowerCase() === name)
+      );
+      if (!st) continue;
+      await prisma.extracurricularMember.upsert({
+        where: { extracurricularId_studentId: { extracurricularId: exId, studentId: st.id } },
+        update: { status: "AKTIF", joinedAt: today },
+        create: { extracurricularId: exId, studentId: st.id, status: "AKTIF", joinedAt: today },
+      });
+      count++;
+    }
+    return NextResponse.json({ ok: true, count });
+  }
+
   return NextResponse.json({ error: "Aksi tidak dikenali" }, { status: 400 });
 }

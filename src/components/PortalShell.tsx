@@ -26,6 +26,7 @@ import {
   ArrowUp,
 } from "lucide-react";
 import { ROLE_HOME_PATH, ROLE_LABELS } from "@/lib/constants";
+import { PortalNavProvider, usePortalNav } from "@/components/PortalNavContext";
 
 interface PortalShellProps {
   user: {
@@ -112,9 +113,18 @@ const ROLE_GUIDE: Record<string, string[]> = {
   ],
 };
 
-export function PortalShell({ user, settings, children }: PortalShellProps) {
+export function PortalShell(props: PortalShellProps) {
+  return (
+    <PortalNavProvider>
+      <PortalShellInner {...props} />
+    </PortalNavProvider>
+  );
+}
+
+function PortalShellInner({ user, settings, children }: PortalShellProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const { items: pageNavItems, activeId: pageNavActive, onChange: onPageNavChange } = usePortalNav();
   const [switching, setSwitching] = useState(false);
   const [switchingRole, setSwitchingRole] = useState<string | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -325,6 +335,36 @@ export function PortalShell({ user, settings, children }: PortalShellProps) {
               );
             })}
 
+            {pageNavItems.length > 0 && (
+              <div className="pt-2 pb-2 my-2 border-y border-slate-100 space-y-1">
+                <p className="px-3.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Menu Halaman
+                </p>
+                {pageNavItems.map((navItem) => {
+                  const NavIcon = navItem.icon;
+                  const isNavActive = pageNavActive === navItem.id;
+                  return (
+                    <button
+                      key={navItem.id}
+                      type="button"
+                      onClick={() => {
+                        onPageNavChange?.(navItem.id);
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                      className={`w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-sm font-semibold transition ${
+                        isNavActive
+                          ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                      }`}
+                    >
+                      <NavIcon className="h-4 w-4 shrink-0" />
+                      <span className="truncate">{navItem.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             <button
               onClick={() => setGuideOpen(true)}
               className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition"
@@ -404,6 +444,22 @@ export function PortalShell({ user, settings, children }: PortalShellProps) {
               <UserCircle2 className="h-4 w-4" />
             </button>
 
+            {user.roles.length > 1 && (
+              <select
+                aria-label="Pilih Peran"
+                disabled={switching}
+                value={switchingRole || user.activeRole}
+                onChange={(e) => handleSwitchRole(e.target.value)}
+                className="hidden sm:block border border-slate-200 bg-slate-50 hover:bg-slate-100 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              >
+                {user.roles.map((r) => (
+                  <option key={r} value={r}>
+                    {ROLE_LABELS[r] || r}
+                  </option>
+                ))}
+              </select>
+            )}
+
             <button
               onClick={async () => {
                 setNotifOpen(!notifOpen);
@@ -462,33 +518,6 @@ export function PortalShell({ user, settings, children }: PortalShellProps) {
             >
               Ganti Sekarang
             </button>
-          </div>
-        )}
-
-        {/* Pilihan Cepat Pindah Peran (untuk akun multi-jabatan) */}
-        {user.roles.length > 1 && (
-          <div className="bg-white border-b border-slate-200 px-4 md:px-7 py-2.5 flex flex-wrap items-center gap-2 print:hidden">
-            <span className="text-xs font-semibold text-slate-400 shrink-0">Peran Anda:</span>
-            {user.roles.map((r) => {
-              const isSelected = (switchingRole || user.activeRole) === r;
-              return (
-                <button
-                  key={r}
-                  disabled={switching}
-                  onClick={() => handleSwitchRole(r)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 ${
-                    isSelected
-                      ? "bg-emerald-600 text-white shadow-sm"
-                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                  } ${switching && !isSelected ? "opacity-60" : ""}`}
-                >
-                  {switchingRole === r && (
-                    <span className="h-3 w-3 rounded-full border-2 border-white border-t-transparent animate-spin" />
-                  )}
-                  {ROLE_LABELS[r] || r}
-                </button>
-              );
-            })}
           </div>
         )}
 

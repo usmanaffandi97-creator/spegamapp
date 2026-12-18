@@ -113,7 +113,7 @@ export default function WaliKelasPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="hidden md:flex gap-1.5 mr-2">
+          <div className="hidden gap-1.5 mr-2">
             {[
               { id: "beranda", label: "Beranda", icon: Home },
               { id: "siswa", label: "Daftar Siswa", icon: Users },

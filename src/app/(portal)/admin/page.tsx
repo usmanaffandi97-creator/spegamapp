@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { TemplateImportBar } from "@/components/TemplateImportBar";
 import {
   Settings,
   Users,
@@ -527,10 +528,30 @@ export default function AdminPage() {
             <div className="lg:col-span-2 space-y-4">
               <div className="bg-white rounded-3xl border p-6 shadow-sm space-y-3">
                 <h2 className="font-bold text-base flex items-center gap-2">
-                  <Upload className="h-4 w-4 text-emerald-600" /> Impor Massal dari Google Sheets / CSV
+                  <Upload className="h-4 w-4 text-emerald-600" /> Impor Massal dari Excel / Google Sheets / CSV
                 </h2>
+                <TemplateImportBar
+                  type="siswa"
+                  label="Unduh Template Resmi atau Upload File Excel (.xlsx) / CSV Siswa:"
+                  onParsedRows={async (parsed) => {
+                    const rows = parsed
+                      .map(([nis, nisn, name, classroomName, parentName]) => ({
+                        nis,
+                        nisn: nisn || nis,
+                        name,
+                        classroomName,
+                        parentName,
+                      }))
+                      .filter((r) => r.nis && r.name);
+                    if (rows.length === 0) return;
+                    await postAdmin(
+                      { action: "IMPORT_STUDENTS_BULK", rows },
+                      `Berhasil impor ${rows.length} baris siswa dari file!`
+                    );
+                  }}
+                />
                 <p className="text-xs text-slate-500">
-                  Format per baris: <code>NIS,NISN,Nama Siswa,Nama Kelas,Nama Orang Tua</code>
+                  Atau tempel teks CSV per baris: <code>NIS,NISN,Nama Siswa,Nama Kelas,Nama Orang Tua</code>
                 </p>
                 <textarea
                   rows={3}
@@ -806,9 +827,31 @@ export default function AdminPage() {
               </form>
 
               <div className="bg-white rounded-3xl border p-6 shadow-sm space-y-3">
-                <h2 className="font-bold text-base">Import Pegawai Massal (CSV)</h2>
+                <h2 className="font-bold text-base">Import Pegawai Massal (Excel / CSV)</h2>
+                <TemplateImportBar
+                  type="pegawai"
+                  label="Unduh Template Resmi atau Upload File Excel (.xlsx) / CSV Pegawai:"
+                  onParsedRows={async (parsed) => {
+                    const rows = parsed
+                      .map(([nip, name, position, phone, email, address, role]) => ({
+                        nip,
+                        name,
+                        position,
+                        phone,
+                        email,
+                        address,
+                        role,
+                      }))
+                      .filter((r) => r.nip && r.name);
+                    if (rows.length === 0) return;
+                    await postAdmin(
+                      { action: "IMPORT_TEACHERS_BULK", rows },
+                      `Berhasil impor ${rows.length} baris pegawai dari file!`
+                    );
+                  }}
+                />
                 <p className="text-xs text-slate-500">
-                  Format per baris: <code>NIP, Nama, Jabatan, NoHP, Email, Alamat, Peran</code>
+                  Atau tempel teks CSV: <code>NIP, Nama, Jabatan, NoHP, Email, Alamat, Peran</code>
                 </p>
                 <textarea
                   rows={4}
