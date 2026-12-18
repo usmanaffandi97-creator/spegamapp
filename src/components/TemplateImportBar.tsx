@@ -1,7 +1,30 @@
 "use client";
 
 import { useState } from "react";
-import { Download, FileSpreadsheet, Upload } from "lucide-react";
+import { Download, FileSpreadsheet, HelpCircle, Upload } from "lucide-react";
+
+const GUIDE_TEXT: Record<"siswa" | "pegawai" | "ekskul" | "nilai", string[]> = {
+  siswa: [
+    "Kolom wajib: NIS dan Nama Lengkap (baris 1 adalah header, jangan dihapus).",
+    "Urutan kolom: NIS | NISN | Nama Lengkap | Kelas (misal 7A) | Nama Orang Tua.",
+    "Hapus 2 baris contoh kuning di file Excel sebelum mengunggah data asli. Password awal siswa: 123456.",
+  ],
+  pegawai: [
+    "Kolom wajib: NIP dan Nama Lengkap & Gelar (baris 1 adalah header, jangan dihapus).",
+    "Urutan kolom: NIP | Nama | Jabatan | No HP | Email | Alamat | Peran.",
+    "Kode Peran valid: GURU_MAPEL, WALI_KELAS, GURU_WALI, GURU_BK, PELATIH_EKSKUL, PETUGAS_TATIB, KOORDINATOR_EKSKUL, KEPALA_SEKOLAH, ADMIN.",
+  ],
+  ekskul: [
+    "Kolom wajib: NIS (atau Nama Siswa jika NIS kosong). Baris 1 adalah header.",
+    "Urutan kolom: NIS | Nama Siswa (Opsional) | Kelas (Opsional).",
+    "Siswa yang cocok otomatis berstatus AKTIF di ekstrakurikuler terpilih.",
+  ],
+  nilai: [
+    "Kolom wajib: NIS siswa di kelas ini dan Nilai (angka 0–100).",
+    "Urutan kolom: NIS | Nama Siswa (Opsional) | Nilai (0-100).",
+    "Setelah file diunggah, klik 'Simpan Semua Nilai' untuk menyimpan ke sistem.",
+  ],
+};
 
 export function TemplateImportBar({
   type,
@@ -13,6 +36,7 @@ export function TemplateImportBar({
   onParsedRows: (rows: string[][]) => void | Promise<void>;
 }) {
   const [uploading, setUploading] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -26,7 +50,6 @@ export function TemplateImportBar({
       const data = await res.json();
       if (!res.ok) return;
       const raw: string[][] = data.rows || [];
-      // Lewati baris header jika kolom pertama berupa label NIS / NIP / No
       const cleaned = raw.filter((r, idx) => {
         if (idx === 0 && /^(nis|nip|no)$/i.test((r[0] || "").trim())) return false;
         return r.some(Boolean);
@@ -41,7 +64,26 @@ export function TemplateImportBar({
 
   return (
     <div className="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2">
-      {label && <p className="text-xs font-bold text-emerald-950">{label}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {label && <p className="text-xs font-bold text-emerald-950">{label}</p>}
+        <button
+          type="button"
+          onClick={() => setShowGuide((v) => !v)}
+          className="text-[11px] font-bold text-emerald-800 hover:underline flex items-center gap-1"
+        >
+          <HelpCircle className="h-3.5 w-3.5" />
+          {showGuide ? "Tutup Petunjuk" : "Petunjuk Pengisian"}
+        </button>
+      </div>
+
+      {showGuide && (
+        <ul className="text-[11px] text-slate-700 bg-white border border-emerald-200 rounded-xl p-2.5 space-y-1 list-disc pl-5">
+          {GUIDE_TEXT[type].map((line, i) => (
+            <li key={i}>{line}</li>
+          ))}
+        </ul>
+      )}
+
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <a
           href={`/api/templates?type=${type}&format=xlsx`}
