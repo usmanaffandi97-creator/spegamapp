@@ -1016,7 +1016,18 @@ export default function AdminPage() {
                           <button
                             onClick={() => {
                               setRoleEditModal(t);
-                              setRoleDraft(t.user?.roles?.map((r: any) => r.role) || []);
+                              const normalized = Array.from(
+                                new Set(
+                                  (t.user?.roles || [])
+                                    .flatMap((r: any) =>
+                                      String(r.role || "")
+                                        .split(/[,;|/]+/)
+                                        .map((x) => x.trim().toUpperCase().replace(/[^A-Z_]/g, ""))
+                                    )
+                                    .filter((x: string) => TEACHER_ROLE_OPTIONS.includes(x))
+                                )
+                              ) as string[];
+                              setRoleDraft(normalized);
                             }}
                             className="text-xs bg-white border px-2.5 py-1.5 rounded-xl font-semibold flex items-center gap-1"
                           >

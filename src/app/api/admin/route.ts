@@ -336,7 +336,26 @@ export async function POST(req: Request) {
       const dupUser = await prisma.user.findUnique({ where: { username } });
       if (dupTeacher || dupUser) continue;
 
-      const role = String(r.role || "GURU_MAPEL").trim() || "GURU_MAPEL";
+      const VALID_TEACHER_ROLES = new Set([
+        "ADMIN",
+        "KEPALA_SEKOLAH",
+        "KOORDINATOR_EKSKUL",
+        "GURU_MAPEL",
+        "WALI_KELAS",
+        "GURU_WALI",
+        "GURU_BK",
+        "PELATIH_EKSKUL",
+        "PETUGAS_TATIB",
+      ]);
+      const parsedRoles = Array.from(
+        new Set(
+          String(r.role || "GURU_MAPEL")
+            .split(/[,;|/]+/)
+            .map((x) => x.trim().toUpperCase().replace(/[^A-Z_]/g, ""))
+            .filter((x) => VALID_TEACHER_ROLES.has(x))
+        )
+      );
+      const rolesToCreate = parsedRoles.length > 0 ? parsedRoles : ["GURU_MAPEL"];
       const user = await prisma.user.create({
         data: {
           username,
@@ -344,7 +363,7 @@ export async function POST(req: Request) {
           fullName: name,
           email: r.email?.trim() || null,
           mustChangePassword: true,
-          roles: { create: [{ role }] },
+          roles: { create: rolesToCreate.map((role) => ({ role })) },
         },
       });
       await prisma.teacher.create({
