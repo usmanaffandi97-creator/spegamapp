@@ -168,6 +168,7 @@ export default function AdminPage() {
       (s.user?.username || "").toLowerCase().includes(q)
     );
   });
+  const isSuperAdmin = Boolean(data?.isSuperAdmin);
 
   return (
     <div className="space-y-6">
@@ -180,25 +181,38 @@ export default function AdminPage() {
       <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-4 print:hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2 flex-wrap">
               <Settings className="h-5 w-5 text-emerald-600" />
               Panel Administrator Sekolah
+              <span
+                className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                  isSuperAdmin ? "bg-emerald-100 text-emerald-800" : "bg-sky-100 text-sky-800"
+                }`}
+              >
+                {isSuperAdmin ? "Admin Utama" : "Admin / Staf TU"}
+              </span>
             </h1>
             <p className="text-xs text-slate-500">
-              Profil Sekolah, Data Induk & Mutasi, Plotting Peran, Ekskul, SKL, & Cetak QR.
+              {isSuperAdmin
+                ? "Akses penuh: Pengaturan Inti, Akun Admin/TU, Data Induk, Kenaikan Kelas, Backup, & QR."
+                : "Akses operasional: Data Siswa, Pegawai, Kelas, Mapel, Ekskul, Pengumuman, SKL, & QR."}
             </p>
           </div>
-          <a
-            href="/api/admin?backup=1"
-            className="flex items-center gap-1.5 bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-xl w-fit"
-          >
-            <Download className="h-4 w-4" /> Cadangkan Data Sekolah (Backup)
-          </a>
+          {isSuperAdmin && (
+            <a
+              href="/api/admin?backup=1"
+              className="flex items-center gap-1.5 bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-xl w-fit"
+            >
+              <Download className="h-4 w-4" /> Cadangkan Data Sekolah (Backup)
+            </a>
+          )}
         </div>
 
         <div className="flex gap-2 overflow-x-auto pb-1">
           {[
-            { id: "profil", label: "Profil & Pengaturan", icon: Settings },
+            ...(isSuperAdmin
+              ? [{ id: "profil", label: "Profil & Pengaturan", icon: Settings }]
+              : []),
             { id: "siswa", label: "Siswa, Impor & Naik Kelas", icon: Users },
             { id: "guru", label: "Guru & Plotting Wali", icon: Users },
             { id: "mapel", label: "Mapel & Ekskul", icon: BookOpen },
@@ -223,7 +237,17 @@ export default function AdminPage() {
       </div>
 
       {/* TAB 1: PROFIL & PENGATURAN SEKOLAH */}
-      {tab === "profil" && (
+      {tab === "profil" && !isSuperAdmin && (
+        <div className="bg-sky-50 border border-sky-200 rounded-3xl p-6 text-sm text-sky-900">
+          <p className="font-bold">Mode Admin / Staf TU Biasa</p>
+          <p className="text-xs mt-1">
+            Pengaturan inti sekolah, kelola akun Admin/TU, kenaikan kelas massal, dan backup data
+            hanya dapat diakses oleh <b>Admin Utama</b>. Silakan gunakan tab Siswa, Guru, Mapel,
+            Pengumuman, atau Cetak QR.
+          </p>
+        </div>
+      )}
+      {tab === "profil" && isSuperAdmin && (
         <div className="grid lg:grid-cols-3 gap-6">
           <form
             onSubmit={(e) => {
@@ -448,12 +472,53 @@ export default function AdminPage() {
               </button>
             </form>
             <div className="space-y-2">
-              {(data.adminUsers || []).map((a: any) => (
-                <div key={a.id} className="p-2.5 rounded-xl bg-slate-50 border text-xs">
-                  <p className="font-bold">{a.fullName}</p>
-                  <p className="text-slate-500">Username: {a.username}</p>
-                </div>
-              ))}
+              {(data.adminUsers || []).map((a: any) => {
+                const isMain = Boolean(a.isSuperAdmin || a.username === "admin");
+                return (
+                  <div key={a.id} className="p-2.5 rounded-xl bg-slate-50 border text-xs flex items-center justify-between gap-2">
+                    <div>
+                      <p className="font-bold">
+                        {a.fullName}{" "}
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${isMain ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-700"}`}>
+                          {isMain ? "Admin Utama" : "Admin/TU"}
+                        </span>
+                      </p>
+                      <p className="text-slate-500">
+                        Username: {a.username} • {a.isActive ? "Aktif" : "Nonaktif"}
+                      </p>
+                    </div>
+                    {!isMain && (
+                      <div className="flex gap-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            postAdmin(
+                              { action: "TOGGLE_ADMIN_ACTIVE", userId: a.id, isActive: !a.isActive },
+                              `Status ${a.fullName} diperbarui.`
+                            )
+                          }
+                          className="px-2 py-1 rounded-lg bg-white border font-semibold"
+                        >
+                          {a.isActive ? "Nonaktif" : "Aktifkan"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!confirm(`Hapus akun Admin/TU "${a.fullName}"?`)) return;
+                            postAdmin(
+                              { action: "DELETE_ADMIN_ACCOUNT", userId: a.id },
+                              `Akun ${a.fullName} dihapus.`
+                            );
+                          }}
+                          className="px-2 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-semibold"
+                        >
+                          Hapus
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -568,28 +633,30 @@ export default function AdminPage() {
                 </button>
               </div>
 
-              <div className="bg-amber-50 border border-amber-200 rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h3 className="font-bold text-sm text-amber-950">
-                    Naik Kelas Massal (7→8→9 & Lulusan ke Alumni)
-                  </h3>
-                  <p className="text-xs text-amber-800">
-                    Centang siswa pada tabel di bawah jika ada yang tinggal kelas (dikecualikan).
-                  </p>
+              {isSuperAdmin && (
+                <div className="bg-amber-50 border border-amber-200 rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-bold text-sm text-amber-950">
+                      Naik Kelas Massal (7→8→9 & Lulusan ke Alumni)
+                    </h3>
+                    <p className="text-xs text-amber-800">
+                      Centang siswa pada tabel di bawah jika ada yang tinggal kelas (dikecualikan).
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      if (!confirm("Yakin jalankan Naik Kelas Massal untuk seluruh siswa aktif?")) return;
+                      postAdmin(
+                        { action: "PROMOTE_CLASSES", excludedStudentIds: selectedStudentIds },
+                        "Proses Naik Kelas Massal selesai!"
+                      );
+                    }}
+                    className="flex items-center gap-1.5 bg-amber-600 text-white text-xs font-bold px-4 py-2.5 rounded-xl shrink-0"
+                  >
+                    <ArrowUpCircle className="h-4 w-4" /> Jalankan Naik Kelas
+                  </button>
                 </div>
-                <button
-                  onClick={() => {
-                    if (!confirm("Yakin jalankan Naik Kelas Massal untuk seluruh siswa aktif?")) return;
-                    postAdmin(
-                      { action: "PROMOTE_CLASSES", excludedStudentIds: selectedStudentIds },
-                      "Proses Naik Kelas Massal selesai!"
-                    );
-                  }}
-                  className="flex items-center gap-1.5 bg-amber-600 text-white text-xs font-bold px-4 py-2.5 rounded-xl shrink-0"
-                >
-                  <ArrowUpCircle className="h-4 w-4" /> Jalankan Naik Kelas
-                </button>
-              </div>
+              )}
             </div>
           </div>
 
@@ -1065,18 +1132,20 @@ export default function AdminPage() {
                           >
                             Reset Pass
                           </button>
-                          <button
-                            onClick={() => {
-                              if (!confirm(`Hapus permanen data pegawai "${t.name}"?`)) return;
-                              postAdmin(
-                                { action: "DELETE_TEACHER", userId: t.userId },
-                                `Pegawai ${t.name} dihapus.`
-                              );
-                            }}
-                            className="text-xs bg-rose-50 border border-rose-200 text-rose-700 px-2.5 py-1.5 rounded-xl font-semibold"
-                          >
-                            Hapus
-                          </button>
+                          {isSuperAdmin && (
+                            <button
+                              onClick={() => {
+                                if (!confirm(`Hapus permanen data pegawai "${t.name}"?`)) return;
+                                postAdmin(
+                                  { action: "DELETE_TEACHER", userId: t.userId },
+                                  `Pegawai ${t.name} dihapus.`
+                                );
+                              }}
+                              className="text-xs bg-rose-50 border border-rose-200 text-rose-700 px-2.5 py-1.5 rounded-xl font-semibold"
+                            >
+                              Hapus
+                            </button>
+                          )}
                         </div>
                       </div>
 

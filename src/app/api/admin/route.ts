@@ -10,8 +10,15 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Akses khusus Administrator" }, { status: 403 });
   }
 
+  const isSuperAdmin = Boolean(
+    (session.user as any).isSuperAdmin || session.user.username === "admin"
+  );
+
   const { searchParams } = new URL(req.url);
   if (searchParams.get("backup") === "1") {
+    if (!isSuperAdmin) {
+      return NextResponse.json({ error: "Backup data khusus Admin Utama." }, { status: 403 });
+    }
     const [settings, students, teachers, classrooms, subjects, ekskuls, announcements, skls] =
       await Promise.all([
         prisma.schoolSettings.findUnique({ where: { id: "default" } }),
@@ -72,7 +79,7 @@ export async function GET(req: Request) {
     }),
     prisma.user.findMany({
       where: { roles: { some: { role: "ADMIN" } } },
-      select: { id: true, username: true, fullName: true, isActive: true },
+      select: { id: true, username: true, fullName: true, isActive: true, isSuperAdmin: true },
     }),
     prisma.classroom.findMany({
       orderBy: { name: "asc" },
@@ -93,6 +100,7 @@ export async function GET(req: Request) {
   ]);
 
   return NextResponse.json({
+    isSuperAdmin,
     settings,
     students,
     teachers,
@@ -112,8 +120,26 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Akses khusus Administrator" }, { status: 403 });
   }
 
+  const isSuperAdmin = Boolean(
+    (session.user as any).isSuperAdmin || session.user.username === "admin"
+  );
   const body = await req.json();
   const hashedDefault = await bcrypt.hash("123456", 10);
+
+  const SUPER_ONLY_ACTIONS = new Set([
+    "UPDATE_SETTINGS",
+    "CREATE_ADMIN_ACCOUNT",
+    "TOGGLE_ADMIN_ACTIVE",
+    "DELETE_ADMIN_ACCOUNT",
+    "PROMOTE_CLASSES",
+    "DELETE_TEACHER",
+  ]);
+  if (SUPER_ONLY_ACTIONS.has(body.action) && !isSuperAdmin) {
+    return NextResponse.json(
+      { error: "Akses ditolak: aksi ini khusus Admin Utama." },
+      { status: 403 }
+    );
+  }
 
   if (body.action === "UPDATE_SETTINGS") {
     const updated = await prisma.schoolSettings.upsert({
@@ -396,11 +422,31 @@ export async function POST(req: Request) {
         username: body.username,
         password: hashedDefault,
         fullName: body.fullName,
+        isSuperAdmin: false,
         mustChangePassword: true,
         roles: { create: [{ role: "ADMIN" }] },
       },
     });
     return NextResponse.json({ ok: true, user });
+  }
+
+  if (body.action === "TOGGLE_ADMIN_ACTIVE") {
+    if (body.userId === session.user.id) {
+      return NextResponse.json({ error: "Tidak dapat menonaktifkan akun sendiri." }, { status: 400 });
+    }
+    await prisma.user.update({
+      where: { id: body.userId },
+      data: { isActive: Boolean(body.isActive) },
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "DELETE_ADMIN_ACCOUNT") {
+    if (body.userId === session.user.id) {
+      return NextResponse.json({ error: "Tidak dapat menghapus akun sendiri." }, { status: 400 });
+    }
+    await prisma.user.delete({ where: { id: body.userId } });
+    return NextResponse.json({ ok: true });
   }
 
   if (body.action === "UPDATE_TEACHER_ROLES") {

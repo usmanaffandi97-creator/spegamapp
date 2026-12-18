@@ -11,6 +11,7 @@ export async function GET() {
       id: session.user.id,
       username: session.user.username,
       fullName: session.user.fullName,
+      isSuperAdmin: Boolean((session.user as any).isSuperAdmin || session.user.username === "admin"),
       roles: session.roles,
       activeRole: session.activeRole,
     },
