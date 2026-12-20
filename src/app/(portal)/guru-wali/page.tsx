@@ -293,7 +293,25 @@ export default function GuruWaliPage() {
                 Belum Verifikasi Ortu
               </label>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await fetch("/api/guru-wali", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ action: "FEEDBACK_ALL_BULK" }),
+                  });
+                  const d = await res.json();
+                  if (res.ok) {
+                    showToast(`${d.count || 0} jurnal siswa berhasil di-ACC sekaligus!`);
+                    await load();
+                  }
+                }}
+                className="bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold px-3.5 py-2 rounded-xl"
+              >
+                ACC Semua Binaan
+              </button>
               <a
                 href="/api/guru-wali/export?format=xlsx"
                 className="bg-emerald-600 text-white text-xs font-bold px-3.5 py-2 rounded-xl"

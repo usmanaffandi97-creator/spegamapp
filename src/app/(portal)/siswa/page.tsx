@@ -24,7 +24,7 @@ import { HABIT_7_ITEMS } from "@/lib/constants";
 import { QrCodeImage } from "@/components/QrCodeImage";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { downloadRaporDigitalPdf } from "@/lib/raporPdf";
-import { todayWib } from "@/lib/date";
+import { daysAgoWib, todayWib } from "@/lib/date";
 import { jsPDF } from "jspdf";
 
 export default function SiswaPage() {
@@ -92,13 +92,15 @@ export default function SiswaPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "SAVE_HABIT", date, ...habits, notes }),
       });
-      const d = await res.json();
+      const d = await res.json().catch(() => ({}));
       if (!res.ok) {
-        showToast(d.error || "Gagal menyimpan", "err");
+        showToast(d.error || "Gagal menyimpan jurnal", "err");
         return;
       }
       showToast("Jurnal 7 Kebiasaan berhasil disimpan!");
       await load();
+    } catch {
+      showToast("Gagal terhubung ke server. Periksa koneksi internet Anda.", "err");
     } finally {
       setSaving(false);
     }
@@ -709,7 +711,8 @@ export default function SiswaPage() {
                 <input
                   type="date"
                   value={date}
-                  max={new Date().toISOString().slice(0, 10)}
+                  min={daysAgoWib(3)}
+                  max={todayWib()}
                   onChange={(e) => setDate(e.target.value)}
                   className="border border-slate-300 rounded-xl px-3 py-1.5 text-sm"
                 />

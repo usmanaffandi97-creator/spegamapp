@@ -273,9 +273,9 @@ export async function POST(req: Request) {
   const settings = await prisma.schoolSettings.findUnique({ where: { id: "default" } });
 
   if (body.action === "SAVE_HABIT") {
-    const targetDate = body.date || today;
-    const d = diffDays(targetDate, today);
-    if (d < 0 || d > 3) {
+    const targetDate = String(body.date || today).trim();
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(targetDate) ? diffDays(targetDate, today) : NaN;
+    if (Number.isNaN(d) || d < 0 || d > 3) {
       return NextResponse.json(
         { error: "Jurnal 7 Kebiasaan hanya dapat diisi untuk hari ini hingga maksimal 3 hari ke belakang." },
         { status: 400 }
@@ -292,7 +292,7 @@ export async function POST(req: Request) {
         gemarBelajar: Boolean(body.gemarBelajar),
         bermasyarakat: Boolean(body.bermasyarakat),
         tidurCepat: Boolean(body.tidurCepat),
-        notes: body.notes || "",
+        notes: body.notes || null,
         semester: settings?.semester || "GANJIL",
         academicYear: settings?.academicYear || "2026/2027",
       },
@@ -306,7 +306,7 @@ export async function POST(req: Request) {
         gemarBelajar: Boolean(body.gemarBelajar),
         bermasyarakat: Boolean(body.bermasyarakat),
         tidurCepat: Boolean(body.tidurCepat),
-        notes: body.notes || "",
+        notes: body.notes || null,
         semester: settings?.semester || "GANJIL",
         academicYear: settings?.academicYear || "2026/2027",
       },

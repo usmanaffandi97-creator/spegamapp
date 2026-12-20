@@ -95,6 +95,31 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, log: updated });
   }
 
+  if (body.action === "FEEDBACK_ALL_BULK") {
+    const studentWhere = body.studentId
+      ? { id: body.studentId, guruWaliId: session.user.teacher.id }
+      : { guruWaliId: session.user.teacher.id, status: "AKTIF" };
+    const mentees = await prisma.student.findMany({
+      where: studentWhere,
+      select: { id: true },
+    });
+    const ids = mentees.map((m) => m.id);
+    if (ids.length === 0) {
+      return NextResponse.json({ ok: true, count: 0 });
+    }
+    const res = await prisma.habit7Log.updateMany({
+      where: {
+        studentId: { in: ids },
+        teacherFeedback: null,
+      },
+      data: {
+        teacherFeedback:
+          body.teacherFeedback || `Diperiksa & diapresiasi (${session.user.teacher.name})`,
+      },
+    });
+    return NextResponse.json({ ok: true, count: res.count });
+  }
+
   if (body.action === "WEEKLY_NOTE") {
     const created = await prisma.habit7WeeklyNote.create({
       data: {
