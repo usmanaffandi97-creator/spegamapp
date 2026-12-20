@@ -99,7 +99,7 @@ export default function GuruWaliPage() {
             Pendampingan karakter, akademik, & ketertiban siswa binaan (Permendikdasmen 11/2025).
           </p>
         </div>
-        <div className="hidden items-center gap-1.5">
+        <div className="hidden md:flex items-center gap-1.5">
           {[
             { id: "beranda", label: "Beranda", icon: Home },
             { id: "binaan", label: `Siswa Binaan (${mentees.length})`, icon: Users },
@@ -148,7 +148,22 @@ export default function GuruWaliPage() {
           </div>
 
           {/* Tombol Pintas Cepat */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setOnlyLow(false);
+                setOnlyUnverifiedOrtu(false);
+                setTab("binaan");
+              }}
+              className="p-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-left shadow-sm transition"
+            >
+              <Users className="h-5 w-5 mb-1.5" />
+              <p className="font-bold text-sm">Semua Siswa Binaan ({mentees.length})</p>
+              <p className="text-xs text-emerald-100">
+                Lihat &amp; ACC jurnal 7 Kebiasaan terbaru siswa
+              </p>
+            </button>
             <button
               type="button"
               onClick={() => {
