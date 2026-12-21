@@ -91,6 +91,7 @@ model Classroom {
   homeroomTeacher     Teacher?             @relation("HomeroomTeacher", fields: [homeroomTeacherId], references: [id])
   students            Student[]
   teachingAssignments TeachingAssignment[]
+  weeklySchedules     WeeklySchedule[]
 }
 
 model Student {
@@ -105,6 +106,8 @@ model Student {
   parentName        String
   parentPhone       String?
   parentPin         String                      @default("1234")
+  isAbk             Boolean                     @default(false)
+  specialSupportNote String?
   creditPoints      Int                         @default(100)
   qrToken           String                      @unique
   homeroomNote      String?
@@ -126,6 +129,7 @@ model Student {
   tatibReferrals    TatibReferral[]
   counselings       CounselingSession[]
   graduationSkl     GraduationSkl?
+  generalAchievements StudentAchievement[]
 }
 
 model Subject {
@@ -151,14 +155,28 @@ model TeachingAssignment {
   attendances      AttendanceRecord[]
   assessmentTopics AssessmentTopic[]
   attitudeScores   AttitudeScore[]
+  weeklySchedules  WeeklySchedule[]
 
   @@unique([teacherId, subjectId, classroomId])
+}
+
+model WeeklySchedule {
+  id                   String             @id @default(cuid())
+  teachingAssignmentId String
+  classroomId          String
+  dayOfWeek            Int                // 1=Senin .. 6=Sabtu
+  period               Int                // Jam ke-1 .. 10
+  teachingAssignment   TeachingAssignment @relation(fields: [teachingAssignmentId], references: [id], onDelete: Cascade)
+  classroom            Classroom          @relation(fields: [classroomId], references: [id], onDelete: Cascade)
+
+  @@unique([classroomId, dayOfWeek, period])
 }
 
 model KbmJournal4F {
   id             String   @id @default(cuid())
   teacherId      String
   date           String
+  sessionStatus  String   @default("NORMAL") // NORMAL, KEGIATAN_SEKOLAH, JAM_KOSONG, TUGAS_PENGGANTI
   classesSummary String
   facts          String
   feelings       String
@@ -488,4 +506,27 @@ model NotificationItem {
   isRead    Boolean  @default(false)
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model StudentAchievement {
+  id           String   @id @default(cuid())
+  studentId    String
+  title        String
+  level        String   @default("Sekolah") // Sekolah, Kecamatan, Kota, Provinsi, Nasional
+  rank         String   @default("Juara 1")
+  date         String
+  notes        String?
+  recordedById String?
+  createdAt    DateTime @default(now())
+  student      Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  actorName String
+  action    String
+  target    String
+  detail    String?
+  createdAt DateTime @default(now())
 }

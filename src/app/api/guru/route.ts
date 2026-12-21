@@ -4,6 +4,7 @@ import { getSession } from "@/lib/auth";
 import { getPredicate } from "@/lib/constants";
 import { todayWib } from "@/lib/date";
 import { evaluateKktp } from "@/lib/kktp";
+import { recordAuditLog } from "@/lib/audit";
 
 function diffDays(dateStrA: string, dateStrB: string): number {
   const a = new Date(dateStrA + "T00:00:00Z").getTime();
@@ -46,6 +47,7 @@ export async function GET(req: Request) {
           include: { scores: true },
         },
         attitudeScores: true,
+        weeklySchedules: { orderBy: [{ dayOfWeek: "asc" }, { period: "asc" }] },
       },
     }),
     // Pool untuk Guru Pengganti / Piket (TIDAK menyertakan nilai/scores!)
@@ -100,6 +102,17 @@ export async function GET(req: Request) {
     take: 5,
   });
 
+  const settings = await prisma.schoolSettings.findUnique({ where: { id: "default" } });
+  let globalHolidays: string[] = [];
+  try {
+    const parsed = JSON.parse(settings?.globalHolidays || "[]");
+    globalHolidays = Array.isArray(parsed)
+      ? parsed.map((h: any) => (typeof h === "string" ? h : h?.date)).filter(Boolean)
+      : [];
+  } catch {
+    globalHolidays = [];
+  }
+
   return NextResponse.json({
     assignments,
     substitutePool,
@@ -108,6 +121,7 @@ export async function GET(req: Request) {
     classrooms,
     gateLateStudentIds: gateLateViolations.map((v) => v.studentId),
     priorExcusedMap,
+    globalHolidays,
     announcements,
     todayWib: todayWib(),
   });
@@ -147,6 +161,22 @@ export async function POST(req: Request) {
 
   if (body.action === "SAVE_ATTENDANCE") {
     const targetDate = body.date || today;
+    let holidayDates: string[] = [];
+    try {
+      const parsed = JSON.parse(settings?.globalHolidays || "[]");
+      holidayDates = Array.isArray(parsed)
+        ? parsed.map((h: any) => (typeof h === "string" ? h : h?.date)).filter(Boolean)
+        : [];
+    } catch {
+      holidayDates = [];
+    }
+    if (holidayDates.includes(targetDate)) {
+      return NextResponse.json(
+        { error: "Tanggal ini tercatat sebagai Hari Libur Sekolah, presensi tidak perlu diisi." },
+        { status: 400 }
+      );
+    }
+
     const d = diffDays(targetDate, today);
     if (d < 0 || d > 3) {
       return NextResponse.json(
@@ -193,9 +223,11 @@ export async function POST(req: Request) {
 
   if (body.action === "SAVE_DAILY_JOURNAL") {
     const targetDate = body.date || today;
+    const sessionStatus = body.sessionStatus || "NORMAL";
     const journal = await prisma.kbmJournal4F.upsert({
       where: { teacherId_date: { teacherId: teacher.id, date: targetDate } },
       update: {
+        sessionStatus,
         classesSummary: body.classesSummary,
         facts: body.facts,
         feelings: body.feelings,
@@ -205,6 +237,7 @@ export async function POST(req: Request) {
       create: {
         teacherId: teacher.id,
         date: targetDate,
+        sessionStatus,
         classesSummary: body.classesSummary,
         facts: body.facts,
         feelings: body.feelings,
@@ -213,6 +246,96 @@ export async function POST(req: Request) {
       },
     });
     return NextResponse.json({ ok: true, journal });
+  }
+
+  if (body.action === "SAVE_SCHEDULE") {
+    const ta = await prisma.teachingAssignment.findUnique({
+      where: { id: body.teachingAssignmentId },
+      include: { classroom: true, subject: true },
+    });
+    if (!ta || ta.teacherId !== teacher.id) {
+      return NextResponse.json({ error: "Kelas/Mapel tidak ditemukan." }, { status: 404 });
+    }
+    const dayOfWeek = Number(body.dayOfWeek);
+    const period = Number(body.period);
+    if (dayOfWeek < 1 || dayOfWeek > 6 || period < 1 || period > 12) {
+      return NextResponse.json({ error: "Hari (1-6) atau Jam ke- (1-12) tidak valid." }, { status: 400 });
+    }
+    const conflict = await prisma.weeklySchedule.findUnique({
+      where: { classroomId_dayOfWeek_period: { classroomId: ta.classroomId, dayOfWeek, period } },
+      include: { teachingAssignment: { include: { subject: true, teacher: true } } },
+    });
+    if (conflict) {
+      return NextResponse.json(
+        {
+          error: `Jadwal bentrok! Kelas ${ta.classroom.name} pada jam ke-${period} sudah diisi ${conflict.teachingAssignment.subject.name} (${conflict.teachingAssignment.teacher.name}).`,
+        },
+        { status: 409 }
+      );
+    }
+    const created = await prisma.weeklySchedule.create({
+      data: {
+        teachingAssignmentId: ta.id,
+        classroomId: ta.classroomId,
+        dayOfWeek,
+        period,
+      },
+    });
+    return NextResponse.json({ ok: true, schedule: created });
+  }
+
+  if (body.action === "DELETE_SCHEDULE") {
+    const slot = await prisma.weeklySchedule.findUnique({
+      where: { id: body.scheduleId },
+      include: { teachingAssignment: true },
+    });
+    if (!slot || slot.teachingAssignment.teacherId !== teacher.id) {
+      return NextResponse.json({ error: "Slot jadwal tidak ditemukan." }, { status: 404 });
+    }
+    await prisma.weeklySchedule.delete({ where: { id: slot.id } });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "COPY_TOPIC_TO_CLASSES") {
+    const source = await prisma.assessmentTopic.findUnique({
+      where: { id: body.topicId },
+      include: { teachingAssignment: true },
+    });
+    if (!source || source.teachingAssignment.teacherId !== teacher.id) {
+      return NextResponse.json({ error: "Topik sumber tidak ditemukan." }, { status: 404 });
+    }
+    const targetIds: string[] = Array.isArray(body.targetAssignmentIds) ? body.targetAssignmentIds : [];
+    const validTargets = await prisma.teachingAssignment.findMany({
+      where: { id: { in: targetIds }, teacherId: teacher.id },
+    });
+    let count = 0;
+    for (const ta of validTargets) {
+      if (ta.id === source.teachingAssignmentId) continue;
+      await prisma.assessmentTopic.create({
+        data: {
+          teachingAssignmentId: ta.id,
+          title: source.title,
+          category: source.category,
+          approach: source.approach,
+          kktpThreshold: source.kktpThreshold,
+          thresholdC: source.thresholdC,
+          thresholdB: source.thresholdB,
+          thresholdA: source.thresholdA,
+          maxScore: source.maxScore,
+          date: source.date,
+          isPublished: false,
+        },
+      });
+      count++;
+    }
+    await recordAuditLog({
+      actorId: session.user.id,
+      actorName: teacher.name,
+      action: "COPY_TOPIC",
+      target: source.title,
+      detail: `Disalin ke ${count} kelas paralel.`,
+    });
+    return NextResponse.json({ ok: true, count });
   }
 
   if (body.action === "CREATE_TOPIC") {

@@ -199,12 +199,20 @@ export default function AdminPage() {
             </p>
           </div>
           {isSuperAdmin && (
-            <a
-              href="/api/admin?backup=1"
-              className="flex items-center gap-1.5 bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-xl w-fit"
-            >
-              <Download className="h-4 w-4" /> Cadangkan Data Sekolah (Backup)
-            </a>
+            <div className="flex flex-wrap gap-2">
+              <a
+                href="/api/admin/archive"
+                className="flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-4 py-2.5 rounded-xl w-fit"
+              >
+                <Download className="h-4 w-4" /> Pusat Arsip Semester (.XLSX)
+              </a>
+              <a
+                href="/api/admin?backup=1"
+                className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-4 py-2.5 rounded-xl w-fit"
+              >
+                <Download className="h-4 w-4" /> Backup Data (.JSON)
+              </a>
+            </div>
           )}
         </div>
 

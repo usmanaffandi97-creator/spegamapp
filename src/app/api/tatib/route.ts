@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { todayWib } from "@/lib/date";
+import { recordAuditLog } from "@/lib/audit";
 
 export async function GET(req: Request) {
   const session = await getSession();
@@ -108,9 +109,24 @@ export async function POST(req: Request) {
   }
 
   if (body.action === "CANCEL_RECORD") {
-    const existing = await prisma.violationRecord.findUnique({ where: { id: body.id } });
+    const existing = await prisma.violationRecord.findUnique({
+      where: { id: body.id },
+      include: { student: { select: { name: true, nis: true } } },
+    });
     if (!existing || existing.isCancelled) {
       return NextResponse.json({ error: "Catatan tidak ditemukan" }, { status: 404 });
+    }
+
+    const isAdmin = session.user.roles.some((r) => r.role === "ADMIN");
+    const elapsedMs = Date.now() - new Date(existing.createdAt).getTime();
+    if (!isAdmin && elapsedMs > 15 * 60 * 1000) {
+      return NextResponse.json(
+        {
+          error:
+            "Batas waktu pembatalan (15 menit) telah lewat. Hubungi Admin untuk mengubah catatan ini.",
+        },
+        { status: 403 }
+      );
     }
 
     await prisma.violationRecord.update({
@@ -126,6 +142,14 @@ export async function POST(req: Request) {
     await prisma.student.update({
       where: { id: existing.studentId },
       data: { creditPoints: { increment: -existing.pointsDelta } },
+    });
+
+    await recordAuditLog({
+      actorId: session.user.id,
+      actorName: session.user.fullName,
+      action: "CANCEL_TATIB",
+      target: `${existing.student.name} (${existing.student.nis})`,
+      detail: `Membatalkan "${existing.title}" (${existing.pointsDelta} poin). Alasan: ${body.cancelReason || "Salah input"}`,
     });
 
     return NextResponse.json({ ok: true });
@@ -160,6 +184,7 @@ export async function POST(req: Request) {
         reason: body.reason,
         recordedBy: session.user.fullName,
       },
+      include: { student: { include: { classroom: true } } },
     });
     return NextResponse.json({ ok: true, earlyLeave: created });
   }

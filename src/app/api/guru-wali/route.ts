@@ -85,6 +85,19 @@ export async function POST(req: Request) {
   const body = await req.json();
 
   if (body.action === "FEEDBACK_DAILY") {
+    const existing = await prisma.habit7Log.findUnique({
+      where: { id: body.logId },
+      include: { student: { select: { guruWaliId: true } } },
+    });
+    if (!existing || existing.student.guruWaliId !== session.user.teacher.id) {
+      return NextResponse.json({ error: "Jurnal siswa binaan tidak ditemukan." }, { status: 404 });
+    }
+    if (!existing.parentVerified) {
+      return NextResponse.json(
+        { error: "Jurnal hanya dapat di-ACC setelah diverifikasi Orang Tua terlebih dahulu." },
+        { status: 400 }
+      );
+    }
     const updated = await prisma.habit7Log.update({
       where: { id: body.logId },
       data: {
@@ -110,6 +123,7 @@ export async function POST(req: Request) {
     const res = await prisma.habit7Log.updateMany({
       where: {
         studentId: { in: ids },
+        parentVerified: true,
         teacherFeedback: null,
       },
       data: {

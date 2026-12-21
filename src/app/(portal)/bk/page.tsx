@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PdfPreviewModal } from "@/components/PdfPreviewModal";
 import { HeartHandshake, FileDown, ShieldAlert, Plus, Calendar } from "lucide-react";
 import { jsPDF } from "jspdf";
 import { todayWib } from "@/lib/date";
@@ -8,6 +9,7 @@ import { MobileBottomNav } from "@/components/MobileBottomNav";
 
 export default function BkPage() {
   const [data, setData] = useState<any>(null);
+  const [pdfPreview, setPdfPreview] = useState<{ pdfUrl: string; title: string } | null>(null);
   const [tab, setTab] = useState<"konseling" | "kritis" | "katalog">("konseling");
   const [toast, setToast] = useState("");
   const [form, setForm] = useState({
@@ -226,14 +228,40 @@ export default function BkPage() {
                   </span>
                 </div>
                 <p className="text-xs text-slate-600">{s.summary}</p>
-                {s.status === "DIAJUKAN" && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {s.status === "DIAJUKAN" && (
+                    <button
+                      onClick={() => setSchedModal(s)}
+                      className="inline-flex items-center gap-1 bg-slate-900 text-white text-xs font-bold px-3 py-1.5 rounded-xl"
+                    >
+                      <Calendar className="h-3.5 w-3.5" /> Setujui & Atur Jadwal
+                    </button>
+                  )}
                   <button
-                    onClick={() => setSchedModal(s)}
-                    className="mt-1 inline-flex items-center gap-1 bg-slate-900 text-white text-xs font-bold px-3 py-1.5 rounded-xl"
+                    type="button"
+                    onClick={() =>
+                      setPdfPreview({
+                        pdfUrl: `/api/bk/export?type=berita-acara&sessionId=${s.id}`,
+                        title: `Berita Acara Konseling — ${s.student?.name || ""}`,
+                      })
+                    }
+                    className="inline-flex items-center gap-1 bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl"
                   >
-                    <Calendar className="h-3.5 w-3.5" /> Setujui & Atur Jadwal
+                    <FileDown className="h-3.5 w-3.5" /> Berita Acara PDF
                   </button>
-                )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPdfPreview({
+                        pdfUrl: `/api/bk/export?type=panggilan&sessionId=${s.id}`,
+                        title: `Surat Panggilan Ortu — ${s.student?.name || ""}`,
+                      })
+                    }
+                    className="inline-flex items-center gap-1 bg-rose-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl"
+                  >
+                    <FileDown className="h-3.5 w-3.5" /> Surat Panggilan PDF
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -419,6 +447,11 @@ export default function BkPage() {
           { id: "kritis", label: `Kritis (${criticalStudents.length})`, icon: ShieldAlert },
           { id: "katalog", label: "Katalog", icon: Calendar },
         ]}
+      />
+      <PdfPreviewModal
+        pdfUrl={pdfPreview?.pdfUrl || null}
+        title={pdfPreview?.title}
+        onClose={() => setPdfPreview(null)}
       />
     </div>
   );

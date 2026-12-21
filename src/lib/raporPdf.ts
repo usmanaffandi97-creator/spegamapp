@@ -1,5 +1,6 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import { createSchoolPdf, drawOfficialLetterhead } from "./pdfHelper";
 
 function getPredicateLabel(score: number): string {
   if (score >= 90) return "Sangat Baik";
@@ -27,33 +28,24 @@ export function downloadRaporDigitalPdf(params: {
   subjectFinalGrades?: { subjectId: string; subjectName: string; finalScore: number | null }[];
 }) {
   const { student, classroomName, homeroomTeacherName, settings, subjectFinalGrades } = params;
-  const doc = new jsPDF();
+  const doc = createSchoolPdf("f4", "portrait");
 
-  // Header Sekolah
-  doc.setFontSize(13);
-  doc.setFont("helvetica", "bold");
-  doc.text(settings?.schoolName || "SMP NEGERI TERPADU", 105, 15, { align: "center" });
-  doc.setFontSize(9.5);
-  doc.setFont("helvetica", "normal");
-  doc.text(`${settings?.address || "-"} • NPSN: ${settings?.npsn || "-"}`, 105, 21, {
-    align: "center",
-  });
-  doc.setLineWidth(0.6);
-  doc.line(14, 25, 196, 25);
+  // Header Sekolah Resmi
+  const headerBottom = drawOfficialLetterhead(doc, settings);
 
   doc.setFontSize(11.5);
   doc.setFont("helvetica", "bold");
-  doc.text("LAPORAN HASIL BELAJAR (e-RAPOR DIGITAL)", 105, 33, { align: "center" });
+  doc.text("REKAP NILAI & AKTIVITAS SISWA", 107.5, headerBottom + 2, { align: "center" });
 
   doc.setFontSize(9.5);
   doc.setFont("helvetica", "normal");
-  doc.text(`Nama Peserta Didik : ${student.name}`, 14, 42);
-  doc.text(`NIS / NISN                : ${student.nis} / ${student.nisn || "-"}`, 14, 48);
-  doc.text(`Kelas                         : ${classroomName}`, 120, 42);
+  doc.text(`Nama Peserta Didik : ${student.name}`, 14, headerBottom + 10);
+  doc.text(`NIS / NISN                : ${student.nis} / ${student.nisn || "-"}`, 14, headerBottom + 16);
+  doc.text(`Kelas                         : ${classroomName}`, 120, headerBottom + 10);
   doc.text(
     `Tahun Ajaran / Smt  : ${settings?.academicYear || "-"} / ${settings?.semester || "-"}`,
     120,
-    48
+    headerBottom + 16
   );
 
   // Hitung nilai per mapel jika belum dikirim dari API
@@ -132,7 +124,7 @@ export function downloadRaporDigitalPdf(params: {
   }
 
   autoTable(doc, {
-    startY: 55,
+    startY: 62,
     head: [["No", "Mata Pelajaran", "Nilai Akhir", "Capaian Kompetensi", "Sikap"]],
     body:
       mapelRows.length > 0
@@ -173,6 +165,40 @@ export function downloadRaporDigitalPdf(params: {
     styles: { fontSize: 9 },
   });
 
+  nextY = ((doc as any).lastAutoTable?.finalY || nextY + 25) + 6;
+
+  // Ringkasan Karakter 7 KAIH
+  const hLogs = student.habit7Logs || [];
+  const habitKeys = [
+    "bangunPagi",
+    "beribadah",
+    "berolahraga",
+    "makanSehat",
+    "gemarBelajar",
+    "bermasyarakat",
+    "tidurCepat",
+  ];
+  const hChecks = hLogs.reduce(
+    (acc: number, l: any) => acc + habitKeys.filter((k) => Boolean(l[k])).length,
+    0
+  );
+  const hPct = hLogs.length > 0 ? Math.round((hChecks / (hLogs.length * 7)) * 100) : 0;
+  const hPred = hPct >= 80 ? "Sangat Baik" : hPct >= 55 ? "Baik" : "Perlu Pembiasaan";
+  const latestGwNote = student.habitWeeklyNotes?.[0]?.note || "-";
+
+  autoTable(doc, {
+    startY: nextY,
+    head: [["Karakter 7 Kebiasaan (7 KAIH)", "Capaian", "Catatan Pembinaan Guru Wali"]],
+    body: [
+      [
+        `${hLogs.length} hari tercatat (${hLogs.filter((l: any) => l.parentVerified).length} terverifikasi Ortu)`,
+        `${hPct}% (${hPred})`,
+        latestGwNote,
+      ],
+    ],
+    styles: { fontSize: 9 },
+  });
+
   nextY = ((doc as any).lastAutoTable?.finalY || nextY + 25) + 14;
   if (nextY > 255) {
     doc.addPage();
@@ -188,5 +214,5 @@ export function downloadRaporDigitalPdf(params: {
   doc.text(homeroomTeacherName || "___________________", 90, nextY + 20);
   doc.text(settings?.principalName || "___________________", 150, nextY + 20);
 
-  doc.save(`eRapor_${student.name.replace(/\s+/g, "_")}.pdf`);
+  doc.save(`Rekap_Siswa_${student.name.replace(/\s+/g, "_")}.pdf`);
 }

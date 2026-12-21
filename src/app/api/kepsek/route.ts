@@ -74,12 +74,27 @@ export async function GET() {
     const sIds = new Set(c.students.map((s) => s.id));
     const clsAtt = attendances.filter((a) => sIds.has(a.studentId));
     const h = clsAtt.filter((a) => a.status === "HADIR" || a.status === "DISPENSASI_LOMBA").length;
+    const avgPoints =
+      c.students.length > 0
+        ? Math.round(c.students.reduce((acc, s) => acc + s.creditPoints, 0) / c.students.length)
+        : 100;
+    const clsHabitCount = habitLogs.filter((hl) => sIds.has(hl.studentId)).length;
     return {
       name: c.name,
       rate: clsAtt.length > 0 ? Math.round((h / clsAtt.length) * 100) : 100,
       studentCount: c.students.length,
+      avgPoints,
+      habitCount: clsHabitCount,
     };
   });
+
+  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const activeTeacherIds = new Set(
+    journals.filter((j) => j.date >= sevenDaysAgo).map((j) => j.teacherId)
+  );
+  const activeStudentIds = new Set(
+    habitLogs.filter((h) => h.date >= sevenDaysAgo).map((h) => h.studentId)
+  );
 
   return NextResponse.json({
     summary: {
@@ -90,6 +105,12 @@ export async function GET() {
       totalViolations: violations.filter((v) => v.type === "PELANGGARAN").length,
       totalHabitLogs: habitLogs.length,
       totalSkl: skls.length,
+    },
+    appActivity: {
+      activeTeachers7d: activeTeacherIds.size,
+      totalTeachers,
+      activeStudents7d: activeStudentIds.size,
+      totalStudents,
     },
     journals,
     attendances,

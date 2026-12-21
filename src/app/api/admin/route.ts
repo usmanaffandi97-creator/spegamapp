@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { todayWib } from "@/lib/date";
+import { recordAuditLog } from "@/lib/audit";
 
 export async function GET(req: Request) {
   const session = await getSession();
@@ -56,6 +57,7 @@ export async function GET(req: Request) {
     announcements,
     skls,
     cancelledViolations,
+    auditLogs,
   ] = await Promise.all([
     prisma.schoolSettings.findUnique({ where: { id: "default" } }),
     prisma.student.findMany({
@@ -97,6 +99,9 @@ export async function GET(req: Request) {
       orderBy: { createdAt: "desc" },
       include: { student: true },
     }),
+    isSuperAdmin
+      ? prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 50 })
+      : Promise.resolve([]),
   ]);
 
   return NextResponse.json({
@@ -111,6 +116,7 @@ export async function GET(req: Request) {
     announcements,
     skls,
     cancelledViolations,
+    auditLogs,
   });
 }
 
@@ -248,7 +254,32 @@ export async function POST(req: Request) {
       where: { id: st.userId },
       data: { isActive: body.status === "AKTIF" },
     });
+    await recordAuditLog({
+      actorId: session.user.id,
+      actorName: session.user.fullName,
+      action: "UPDATE_STUDENT_STATUS",
+      target: `${st.name} (${st.nis})`,
+      detail: `Status diubah menjadi ${body.status}`,
+    });
     return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "UPDATE_STUDENT_SPECIAL") {
+    const st = await prisma.student.update({
+      where: { id: body.studentId },
+      data: {
+        isAbk: Boolean(body.isAbk),
+        specialSupportNote: body.specialSupportNote || null,
+      },
+    });
+    await recordAuditLog({
+      actorId: session.user.id,
+      actorName: session.user.fullName,
+      action: "UPDATE_STUDENT_SPECIAL",
+      target: `${st.name} (${st.nis})`,
+      detail: `ABK=${st.isAbk ? "Ya" : "Tidak"}`,
+    });
+    return NextResponse.json({ ok: true, student: st });
   }
 
   if (body.action === "BULK_ASSIGN_CLASS") {
@@ -521,6 +552,13 @@ export async function POST(req: Request) {
         }
       }
     }
+    await recordAuditLog({
+      actorId: session.user.id,
+      actorName: session.user.fullName,
+      action: "PROMOTE_CLASSES",
+      target: `${activeStudents.length} siswa aktif`,
+      detail: "Menjalankan proses naik kelas massal akhir tahun ajaran.",
+    });
     return NextResponse.json({ ok: true });
   }
 

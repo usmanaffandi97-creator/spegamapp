@@ -39,6 +39,7 @@ export default function SiswaPage() {
   // Modals
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [parentPin, setParentPin] = useState("");
+  const [newParentPin, setNewParentPin] = useState("");
   const [selectedLogIds, setSelectedLogIds] = useState<string[]>([]);
   const [qrZoomOpen, setQrZoomOpen] = useState(false);
   const [sklPreviewOpen, setSklPreviewOpen] = useState(false);
@@ -114,6 +115,7 @@ export default function SiswaPage() {
       body: JSON.stringify({
         action: "VERIFY_PARENT_BULK",
         pin: parentPin,
+        newPin: data?.student?.isDefaultPin ? newParentPin : undefined,
         logIds: selectedLogIds,
       }),
     });
@@ -122,9 +124,14 @@ export default function SiswaPage() {
       showToast(d.error || "PIN salah", "err");
       return;
     }
-    showToast(`${d.count} jurnal berhasil diverifikasi Orang Tua!`);
+    showToast(
+      d.pinChanged
+        ? `${d.count} jurnal diverifikasi & PIN baru Orang Tua berhasil disimpan!`
+        : `${d.count} jurnal berhasil diverifikasi Orang Tua!`
+    );
     setPinModalOpen(false);
     setParentPin("");
+    setNewParentPin("");
     setSelectedLogIds([]);
     await load();
   }
@@ -442,7 +449,7 @@ export default function SiswaPage() {
               className="p-3.5 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white text-left shadow-sm transition"
             >
               <Award className="h-5 w-5 mb-1.5" />
-              <p className="font-bold text-xs sm:text-sm">Nilai & e-Rapor</p>
+              <p className="font-bold text-xs sm:text-sm">Rekap Nilai &amp; Aktivitas</p>
               <p className="text-[11px] text-sky-100">{student.scores.length} nilai terbit</p>
             </button>
             <button
@@ -455,6 +462,27 @@ export default function SiswaPage() {
               <p className="text-[11px] text-slate-300">Tunjukkan di gerbang</p>
             </button>
           </div>
+
+          {/* Pengingat Harian 7 KAIH jika hari ini belum mengisi */}
+          {!student.habit7Logs.some((l: any) => l.date === todayWib()) && (
+            <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="font-bold text-sm text-amber-900">
+                  Pengingat Harian: Jurnal 7 Kebiasaan Hari Ini Belum Diisi
+                </p>
+                <p className="text-xs text-amber-800">
+                  Yuk catat kebiasaan baikmu hari ini agar terpantau oleh Orang Tua dan Guru Wali.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTab("habit")}
+                className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shrink-0"
+              >
+                Isi Jurnal Sekarang
+              </button>
+            </div>
+          )}
 
           {/* Status Hari Ini + Grafik Mingguan & Bulanan */}
           <div className="grid lg:grid-cols-2 gap-4">
@@ -681,7 +709,10 @@ export default function SiswaPage() {
       )}
 
       {/* TAB 1: 7 KEBIASAAN */}
-      {tab === "habit" && (
+      {tab === "habit" && (() => {
+        const currentLog = student.habit7Logs.find((l: any) => l.date === date);
+        const isHabitLocked = Boolean(currentLog?.parentVerified || currentLog?.teacherFeedback);
+        return (
         <div className="grid lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -699,12 +730,13 @@ export default function SiswaPage() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  disabled={isHabitLocked}
                   onClick={() => {
                     const all: Record<string, boolean> = {};
                     HABIT_7_ITEMS.forEach((i) => (all[i.key] = true));
                     setHabits(all);
                   }}
-                  className="text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-2 rounded-xl hover:bg-emerald-100"
+                  className="text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-2 rounded-xl hover:bg-emerald-100 disabled:opacity-50"
                 >
                   Centang Semua
                 </button>
@@ -719,13 +751,24 @@ export default function SiswaPage() {
               </div>
             </div>
 
+            {isHabitLocked && (
+              <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-2">
+                <Lock className="h-4 w-4 text-emerald-700 shrink-0" />
+                <span>
+                  Jurnal tanggal <b>{date}</b> sudah diverifikasi Orang Tua / di-ACC Guru Wali sehingga terkunci dan tidak dapat diubah.
+                </span>
+              </div>
+            )}
+
             <div className="space-y-2.5">
               {HABIT_7_ITEMS.map((item) => {
                 const checked = Boolean(habits[item.key]);
                 return (
                   <label
                     key={item.key}
-                    className={`flex items-start gap-3 p-3.5 rounded-2xl border cursor-pointer transition ${
+                    className={`flex items-start gap-3 p-3.5 rounded-2xl border transition ${
+                      isHabitLocked ? "opacity-75 cursor-not-allowed" : "cursor-pointer"
+                    } ${
                       checked
                         ? "bg-emerald-50 border-emerald-300"
                         : "bg-slate-50 border-slate-200 hover:bg-slate-100"
@@ -733,6 +776,7 @@ export default function SiswaPage() {
                   >
                     <input
                       type="checkbox"
+                      disabled={isHabitLocked}
                       checked={checked}
                       onChange={(e) =>
                         setHabits((prev) => ({ ...prev, [item.key]: e.target.checked }))
@@ -750,18 +794,19 @@ export default function SiswaPage() {
 
             <textarea
               rows={2}
+              disabled={isHabitLocked}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Catatan kegiatan hari ini..."
-              className="w-full rounded-2xl border border-slate-300 px-3.5 py-2.5 text-sm"
+              className="w-full rounded-2xl border border-slate-300 px-3.5 py-2.5 text-sm disabled:bg-slate-100"
             />
 
             <button
               onClick={saveHabit}
-              disabled={saving}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-6 py-2.5 rounded-xl text-sm disabled:opacity-60"
+              disabled={saving || isHabitLocked}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-6 py-2.5 rounded-xl text-sm disabled:opacity-50"
             >
-              {saving ? "Menyimpan..." : "Simpan Jurnal"}
+              {isHabitLocked ? "Jurnal Terkunci" : saving ? "Menyimpan..." : "Simpan Jurnal"}
             </button>
           </div>
 
@@ -828,7 +873,8 @@ export default function SiswaPage() {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* TAB 2: PRESENSI & NILAI */}
       {tab === "akademik" && (
@@ -880,7 +926,7 @@ export default function SiswaPage() {
               {data.gradesOpen ? (
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">
-                    Periode e-Rapor / Nilai Akhir Dibuka
+                    Rekap Nilai &amp; Aktivitas Siswa Dibuka
                   </span>
                   <button
                     type="button"
@@ -895,7 +941,7 @@ export default function SiswaPage() {
                     }
                     className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
                   >
-                    <FileDown className="h-3.5 w-3.5" /> Unduh e-Rapor Digital (PDF)
+                    <FileDown className="h-3.5 w-3.5" /> Unduh Rekap Nilai &amp; Aktivitas (PDF)
                   </button>
                 </div>
               ) : (
@@ -1393,6 +1439,24 @@ export default function SiswaPage() {
               placeholder="PIN Orang Tua (default: 1234)"
               className="w-full border rounded-xl px-3.5 py-2.5 text-sm"
             />
+            {student.isDefaultPin && (
+              <div className="space-y-1.5 bg-amber-50 border border-amber-200 p-3 rounded-2xl">
+                <p className="text-[11px] font-semibold text-amber-900">
+                  PIN masih bawaan (1234). Wajib buat PIN baru rahasia Orang Tua (4-8 digit angka):
+                </p>
+                <input
+                  type="password"
+                  required
+                  inputMode="numeric"
+                  minLength={4}
+                  maxLength={8}
+                  value={newParentPin}
+                  onChange={(e) => setNewParentPin(e.target.value)}
+                  placeholder="Masukkan PIN Baru (bukan 1234)"
+                  className="w-full border border-amber-300 bg-white rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+            )}
             <div className="flex gap-2">
               <button
                 type="button"

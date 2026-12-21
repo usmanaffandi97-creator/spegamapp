@@ -129,26 +129,56 @@ export default function KepsekPage() {
       </div>
 
       {tab === "grafik" && (
-        <div className="grid lg:grid-cols-2 gap-6">
-          <div className="bg-white rounded-3xl border p-6 shadow-sm space-y-4">
-            <h2 className="font-bold text-base">Grafik Kehadiran per Kelas</h2>
-            <div className="space-y-3">
-              {(classAttendance || []).map((c: any) => (
-                <div key={c.name} className="space-y-1">
-                  <div className="flex justify-between text-xs font-semibold">
-                    <span>Kelas {c.name} ({c.studentCount} siswa)</span>
-                    <span className="text-emerald-700">{c.rate}%</span>
-                  </div>
-                  <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-emerald-500 rounded-full"
-                      style={{ width: `${c.rate}%` }}
-                    />
-                  </div>
+        <div className="space-y-6">
+          {data.appActivity && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="bg-white rounded-2xl border p-5 shadow-sm flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-bold text-slate-500 uppercase">Keaktifan Guru (7 Hari Terakhir)</p>
+                  <p className="text-2xl font-extrabold text-emerald-700 mt-1">
+                    {data.appActivity.activeTeachers7d} / {data.appActivity.totalTeachers} Guru
+                  </p>
                 </div>
-              ))}
+                <span className="text-xs font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700">
+                  Jurnal 4F
+                </span>
+              </div>
+              <div className="bg-white rounded-2xl border p-5 shadow-sm flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-bold text-slate-500 uppercase">Keaktifan Siswa 7 KAIH (7 Hari)</p>
+                  <p className="text-2xl font-extrabold text-sky-700 mt-1">
+                    {data.appActivity.activeStudents7d} / {data.appActivity.totalStudents} Siswa
+                  </p>
+                </div>
+                <span className="text-xs font-bold px-3 py-1 rounded-full bg-sky-50 text-sky-700">
+                  7 Kebiasaan
+                </span>
+              </div>
             </div>
-          </div>
+          )}
+          <div className="grid lg:grid-cols-2 gap-6">
+            <div className="bg-white rounded-3xl border p-6 shadow-sm space-y-4">
+              <h2 className="font-bold text-base">Perbandingan Kehadiran &amp; Poin Tatib per Kelas</h2>
+              <div className="space-y-3">
+                {(classAttendance || []).map((c: any) => (
+                  <div key={c.name} className="space-y-1">
+                    <div className="flex justify-between text-xs font-semibold">
+                      <span>
+                        Kelas {c.name} ({c.studentCount} siswa) • Rata2 Poin:{" "}
+                        <b className="text-slate-800">{c.avgPoints ?? 100}</b>
+                      </span>
+                      <span className="text-emerald-700">{c.rate}%</span>
+                    </div>
+                    <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-500 rounded-full"
+                        style={{ width: `${c.rate}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
 
           <div className="bg-white rounded-3xl border p-6 shadow-sm space-y-4">
             <h2 className="font-bold text-base">Perbandingan Keaktifan & Prestasi Ekskul</h2>
@@ -170,6 +200,7 @@ export default function KepsekPage() {
                 </div>
               ))}
             </div>
+          </div>
           </div>
         </div>
       )}

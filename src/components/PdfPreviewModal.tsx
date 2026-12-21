@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Download, Printer, X } from "lucide-react";
 
 export function PdfPreviewModal({
@@ -15,9 +15,13 @@ export function PdfPreviewModal({
   onClose: () => void;
 }) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [paper, setPaper] = useState<"f4" | "a4">("f4");
+  const [ttd, setTtd] = useState<"digital" | "basah">("digital");
   if (!pdfUrl) return null;
 
-  const previewSrc = `${pdfUrl}${pdfUrl.includes("?") ? "&" : "?"}preview=1`;
+  const sep = pdfUrl.includes("?") ? "&" : "?";
+  const finalDownloadUrl = `${pdfUrl}${sep}paper=${paper}&ttd=${ttd}`;
+  const previewSrc = `${finalDownloadUrl}&preview=1`;
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
@@ -32,6 +36,24 @@ export function PdfPreviewModal({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={paper}
+              onChange={(e) => setPaper(e.target.value as "f4" | "a4")}
+              className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-300 text-xs font-semibold text-slate-700"
+              title="Ukuran Kertas"
+            >
+              <option value="f4">Kertas F4/Folio</option>
+              <option value="a4">Kertas A4</option>
+            </select>
+            <select
+              value={ttd}
+              onChange={(e) => setTtd(e.target.value as "digital" | "basah")}
+              className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-300 text-xs font-semibold text-slate-700"
+              title="Mode Tanda Tangan"
+            >
+              <option value="digital">TTD Digital</option>
+              <option value="basah">TTD Basah (Kosong)</option>
+            </select>
             <button
               type="button"
               onClick={() => iframeRef.current?.contentWindow?.print()}
@@ -40,7 +62,7 @@ export function PdfPreviewModal({
               <Printer className="h-3.5 w-3.5" /> Cetak
             </button>
             <a
-              href={pdfUrl}
+              href={finalDownloadUrl}
               download
               className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold flex items-center gap-1.5 hover:bg-rose-700"
             >

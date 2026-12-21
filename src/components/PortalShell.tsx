@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -203,12 +203,59 @@ function PortalShellInner({ user, settings, children }: PortalShellProps) {
     };
   }, []);
 
+  const [fontScale, setFontScale] = useState<"normal" | "large" | "xlarge">("normal");
+  const prevUnreadRef = useRef(0);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("spegama_font_scale") as "normal" | "large" | "xlarge" | null;
+      if (saved === "large" || saved === "xlarge" || saved === "normal") {
+        setFontScale(saved);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    const px = fontScale === "xlarge" ? "19px" : fontScale === "large" ? "17.5px" : "16px";
+    document.documentElement.style.fontSize = px;
+    try {
+      localStorage.setItem("spegama_font_scale", fontScale);
+    } catch {
+      // ignore
+    }
+  }, [fontScale]);
+
   async function loadNotifs() {
     try {
       const res = await fetch("/api/notifications");
       if (res.ok) {
         const d = await res.json();
-        setNotifications(d.notifications || []);
+        const list = d.notifications || [];
+        const unread = list.filter((n: any) => !n.isRead).length;
+        if (unread > prevUnreadRef.current && typeof window !== "undefined") {
+          try {
+            const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+            if (Ctx) {
+              const ctx = new Ctx();
+              const osc = ctx.createOscillator();
+              const gain = ctx.createGain();
+              osc.type = "sine";
+              osc.frequency.setValueAtTime(660, ctx.currentTime);
+              gain.gain.setValueAtTime(0.08, ctx.currentTime);
+              gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+              osc.connect(gain);
+              gain.connect(ctx.destination);
+              osc.start();
+              osc.stop(ctx.currentTime + 0.25);
+            }
+          } catch {
+            // ignore audio autoplay restriction
+          }
+        }
+        prevUnreadRef.current = unread;
+        setNotifications(list);
       }
     } catch {
       // ignore
@@ -426,6 +473,18 @@ function PortalShellInner({ user, settings, children }: PortalShellProps) {
           </div>
 
           <div className="flex items-center gap-1.5 relative">
+            <button
+              type="button"
+              onClick={() =>
+                setFontScale((prev) =>
+                  prev === "normal" ? "large" : prev === "large" ? "xlarge" : "normal"
+                )
+              }
+              title="Ubah Ukuran Huruf (Normal / Besar / Ekstra Besar)"
+              className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-extrabold text-slate-700"
+            >
+              {fontScale === "xlarge" ? "A++" : fontScale === "large" ? "A+" : "A"}
+            </button>
             <button
               type="button"
               onClick={() => setGuideOpen(true)}

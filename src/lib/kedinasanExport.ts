@@ -109,9 +109,10 @@ export function drawKedinasanPdfSignature(
     signerName: string;
     signerNip?: string | null;
     footnote?: string;
+    ttdMode?: "digital" | "basah";
   }
 ) {
-  const { settings, signerRole, signerName, signerNip, footnote } = params;
+  const { settings, signerRole, signerName, signerNip, footnote, ttdMode = "digital" } = params;
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
   let y = ((doc as any).lastAutoTable?.finalY || 120) + 8;
@@ -139,8 +140,10 @@ export function drawKedinasanPdfSignature(
   doc.text(`Tanggal: ${todayWib()}`, rightX, y);
   doc.text(signerRole, rightX, y + 5);
 
-  tryAddImage(doc, settings?.schoolStampDataUrl, leftX - 4, y + 7, 18, 18);
-  tryAddImage(doc, settings?.principalSignDataUrl, leftX + 6, y + 8, 26, 14);
+  if (ttdMode !== "basah") {
+    tryAddImage(doc, settings?.schoolStampDataUrl, leftX - 4, y + 7, 18, 18);
+    tryAddImage(doc, settings?.principalSignDataUrl, leftX + 6, y + 8, 26, 14);
+  }
 
   doc.setFont("helvetica", "bold");
   doc.text(settings?.principalName || "__________________________", leftX, y + 27);

@@ -646,7 +646,7 @@ export default function TatibPage() {
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              await fetch("/api/tatib", {
+              const res = await fetch("/api/tatib", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -655,6 +655,11 @@ export default function TatibPage() {
                   cancelReason,
                 }),
               });
+              const d = await res.json().catch(() => ({}));
+              if (!res.ok) {
+                alert(d.error || "Gagal membatalkan catatan.");
+                return;
+              }
               setCancelModal(null);
               setCancelReason("");
               showToast("Catatan dibatalkan & poin kredit siswa dikembalikan.");

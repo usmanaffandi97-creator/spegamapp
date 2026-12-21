@@ -75,6 +75,7 @@ export default function GuruPage() {
 
   // Jurnal 4F harian + filter unduh
   const [jForm, setJForm] = useState({
+    sessionStatus: "NORMAL",
     classesSummary: "",
     facts: "",
     feelings: "",
@@ -162,6 +163,7 @@ export default function GuruPage() {
     const todayJ = json.dailyJournals?.find((j: any) => j.date === date);
     if (todayJ) {
       setJForm({
+        sessionStatus: todayJ.sessionStatus || "NORMAL",
         classesSummary: todayJ.classesSummary,
         facts: todayJ.facts,
         feelings: todayJ.feelings,
@@ -278,6 +280,7 @@ export default function GuruPage() {
     }
     setDirty(true);
     setJForm({
+      sessionStatus: prev.sessionStatus || "NORMAL",
       classesSummary: prev.classesSummary,
       facts: prev.facts,
       feelings: prev.feelings,
@@ -885,7 +888,7 @@ export default function GuruPage() {
               <input
                 type="date"
                 value={date}
-                max={new Date().toISOString().slice(0, 10)}
+                max={todayWib()}
                 onChange={(e) => setDate(e.target.value)}
                 className="border rounded-xl px-3 py-1.5 text-sm"
               />
@@ -894,6 +897,28 @@ export default function GuruPage() {
                   Belum Disimpan
                 </span>
               )}
+              <button
+                type="button"
+                onClick={() => {
+                  const prevLogs = (active?.attendances || []).filter((a: any) => a.date < date);
+                  if (prevLogs.length === 0) {
+                    showToast("Belum ada data presensi sebelumnya untuk kelas ini.");
+                    return;
+                  }
+                  const latestDate = prevLogs[0].date;
+                  const latestRows = prevLogs.filter((a: any) => a.date === latestDate);
+                  const nextMap: Record<string, string> = { ...attMap };
+                  latestRows.forEach((r: any) => {
+                    nextMap[r.studentId] = r.status;
+                  });
+                  setAttMap(nextMap);
+                  setDirty(true);
+                  showToast(`Presensi tanggal ${latestDate} berhasil disalin.`);
+                }}
+                className="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-3 py-2 rounded-xl text-xs flex items-center gap-1"
+              >
+                <Copy className="h-3.5 w-3.5" /> Salin Sebelumnya
+              </button>
               <button
                 onClick={saveAttendance}
                 className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-1.5"
@@ -1028,7 +1053,20 @@ export default function GuruPage() {
               <h2 className="font-bold text-base flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-emerald-600" /> Asisten Jurnal 4F (1x per Hari)
               </h2>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPdfPreview({
+                      pdfUrl: `/api/guru/presensi-export?type=jurnal&format=pdf`,
+                      xlsxUrl: `/api/guru/presensi-export?type=jurnal&format=xlsx`,
+                      title: "Pratinjau Rekap Jurnal Mengajar (4F)",
+                    })
+                  }
+                  className="text-xs bg-rose-600 text-white px-3 py-1.5 rounded-xl font-bold"
+                >
+                  Cetak Jurnal .PDF
+                </button>
                 <button
                   type="button"
                   onClick={copyPreviousJournal}
@@ -1043,6 +1081,20 @@ export default function GuruPage() {
                   className="border rounded-xl px-3 py-1.5 text-xs"
                 />
               </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Status Sesi KBM</label>
+              <select
+                value={jForm.sessionStatus}
+                onChange={(e) => setJForm({ ...jForm, sessionStatus: e.target.value })}
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold bg-white"
+              >
+                <option value="NORMAL">KBM Normal</option>
+                <option value="KEGIATAN_SEKOLAH">Kegiatan Sekolah (Upacara / Classmeeting)</option>
+                <option value="JAM_KOSONG">Jam Kosong / Guru Berhalangan</option>
+                <option value="TUGAS_PENGGANTI">Tugas Pengganti / Guru Piket</option>
+              </select>
             </div>
 
             <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2">

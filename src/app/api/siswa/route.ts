@@ -224,6 +224,7 @@ export async function GET() {
     student: {
       ...student,
       parentPin: undefined, // Never expose PIN to client
+      isDefaultPin: student.parentPin === "1234",
       graduationSkl: sklOpen ? student.graduationSkl : null,
     },
     sklOpen,
@@ -282,6 +283,20 @@ export async function POST(req: Request) {
       );
     }
 
+    const existing = await prisma.habit7Log.findUnique({
+      where: { studentId_date: { studentId: student.id, date: targetDate } },
+      select: { parentVerified: true, teacherFeedback: true },
+    });
+    if (existing && (existing.parentVerified || existing.teacherFeedback)) {
+      return NextResponse.json(
+        {
+          error:
+            "Jurnal tanggal ini sudah diverifikasi Orang Tua atau di-ACC Guru Wali sehingga terkunci dan tidak dapat diubah.",
+        },
+        { status: 400 }
+      );
+    }
+
     const log = await prisma.habit7Log.upsert({
       where: { studentId_date: { studentId: student.id, date: targetDate } },
       update: {
@@ -325,11 +340,48 @@ export async function POST(req: Request) {
     if (logIds.length === 0) {
       return NextResponse.json({ error: "Pilih minimal 1 tanggal jurnal." }, { status: 400 });
     }
+    let pinChanged = false;
+    if (student.parentPin === "1234") {
+      const newPin = String(body.newPin || "").trim();
+      if (!/^\d{4,8}$/.test(newPin) || newPin === "1234") {
+        return NextResponse.json(
+          {
+            requirePinChange: true,
+            error:
+              "PIN masih bawaan (1234). Wajib buat PIN baru Orang Tua (4-8 digit angka, bukan 1234) saat verifikasi pertama.",
+          },
+          { status: 400 }
+        );
+      }
+      await prisma.student.update({
+        where: { id: student.id },
+        data: { parentPin: newPin },
+      });
+      pinChanged = true;
+    }
     await prisma.habit7Log.updateMany({
       where: { id: { in: logIds }, studentId: student.id },
       data: { parentVerified: true },
     });
-    return NextResponse.json({ ok: true, count: logIds.length });
+    return NextResponse.json({ ok: true, count: logIds.length, pinChanged });
+  }
+
+  if (body.action === "CHANGE_PARENT_PIN") {
+    if (String(body.oldPin || "") !== student.parentPin) {
+      return NextResponse.json({ error: "PIN Orang Tua saat ini salah." }, { status: 403 });
+    }
+    const newPin = String(body.newPin || "").trim();
+    if (!/^\d{4,8}$/.test(newPin) || newPin === "1234") {
+      return NextResponse.json(
+        { error: "PIN baru harus 4-8 digit angka dan tidak boleh 1234." },
+        { status: 400 }
+      );
+    }
+    await prisma.student.update({
+      where: { id: student.id },
+      data: { parentPin: newPin },
+    });
+    return NextResponse.json({ ok: true });
   }
 
   if (body.action === "REQUEST_BK") {
