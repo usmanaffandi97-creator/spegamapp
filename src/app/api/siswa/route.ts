@@ -290,8 +290,9 @@ export async function POST(req: Request) {
     if (existing && (existing.parentVerified || existing.teacherFeedback)) {
       return NextResponse.json(
         {
-          error:
-            "Jurnal tanggal ini sudah diverifikasi Orang Tua atau di-ACC Guru Wali sehingga terkunci dan tidak dapat diubah.",
+          error: existing.teacherFeedback
+            ? "Jurnal tanggal ini sudah diverifikasi Orang Tua dan di-ACC Guru Wali sehingga terkunci."
+            : "Jurnal tanggal ini sudah diverifikasi Orang Tua sehingga terkunci dan tidak dapat diubah.",
         },
         { status: 400 }
       );

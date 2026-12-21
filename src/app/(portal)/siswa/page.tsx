@@ -755,7 +755,15 @@ export default function SiswaPage() {
               <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-2">
                 <Lock className="h-4 w-4 text-emerald-700 shrink-0" />
                 <span>
-                  Jurnal tanggal <b>{date}</b> sudah diverifikasi Orang Tua / di-ACC Guru Wali sehingga terkunci dan tidak dapat diubah.
+                  {currentLog?.teacherFeedback ? (
+                    <>
+                      Jurnal tanggal <b>{date}</b> sudah diverifikasi Orang Tua dan di-ACC Guru Wali sehingga terkunci dan tidak dapat diubah.
+                    </>
+                  ) : (
+                    <>
+                      Jurnal tanggal <b>{date}</b> sudah diverifikasi Orang Tua sehingga terkunci dan tidak dapat diubah.
+                    </>
+                  )}
                 </span>
               </div>
             )}
@@ -871,6 +879,104 @@ export default function SiswaPage() {
                 ))
               )}
             </div>
+          </div>
+
+          {/* Riwayat & Status Pengisian Jurnal 7 KAIH */}
+          <div className="lg:col-span-3 bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-bold text-base text-slate-900">
+                  Riwayat &amp; Status Pengisian Jurnal 7 KAIH
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Pantau status pengiriman jurnal, verifikasi PIN Orang Tua, dan ACC dari Guru Wali.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2 text-xs font-bold">
+                <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-800">
+                  Terkirim: {student.habit7Logs.length} hari
+                </span>
+                <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                  Ortu ✓: {student.habit7Logs.filter((l: any) => l.parentVerified).length}
+                </span>
+                <span className="px-3 py-1 rounded-full bg-sky-50 text-sky-800 border border-sky-200">
+                  ACC Guru Wali ✓: {student.habit7Logs.filter((l: any) => Boolean(l.teacherFeedback)).length}
+                </span>
+              </div>
+            </div>
+
+            {student.habit7Logs.length === 0 ? (
+              <p className="text-xs text-slate-400 bg-slate-50 border rounded-2xl p-4">
+                Belum ada riwayat pengisian jurnal 7 Kebiasaan.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 border-b text-slate-600">
+                    <tr>
+                      <th className="px-3 py-2.5 font-bold">Tanggal</th>
+                      <th className="px-3 py-2.5 font-bold">Capaian</th>
+                      <th className="px-3 py-2.5 font-bold">Catatan Kegiatan</th>
+                      <th className="px-3 py-2.5 font-bold">Status Pengiriman</th>
+                      <th className="px-3 py-2.5 font-bold">Verifikasi Ortu</th>
+                      <th className="px-3 py-2.5 font-bold">ACC Guru Wali</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {student.habit7Logs.map((l: any) => {
+                      const done = HABIT_7_ITEMS.filter((i) => l[i.key]).length;
+                      return (
+                        <tr key={l.id} className="hover:bg-slate-50/70">
+                          <td className="px-3 py-2.5 font-bold text-slate-900 whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => setDate(l.date)}
+                              className="hover:underline text-left"
+                              title="Klik untuk membuka tanggal ini di form"
+                            >
+                              {l.date}
+                            </button>
+                          </td>
+                          <td className="px-3 py-2.5 font-semibold text-emerald-700 whitespace-nowrap">
+                            {done}/7 Kebiasaan
+                          </td>
+                          <td className="px-3 py-2.5 text-slate-600 max-w-xs truncate">
+                            {l.notes || "-"}
+                          </td>
+                          <td className="px-3 py-2.5 whitespace-nowrap">
+                            <span className="px-2 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800">
+                              Terkirim ✓
+                            </span>
+                          </td>
+                          <td className="px-3 py-2.5 whitespace-nowrap">
+                            {l.parentVerified ? (
+                              <span className="px-2 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800">
+                                Terverifikasi ✓
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-800">
+                                Menunggu Ortu
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 whitespace-nowrap">
+                            {l.teacherFeedback ? (
+                              <span className="px-2 py-0.5 rounded-full font-bold bg-sky-100 text-sky-800">
+                                Sudah Di-ACC ✓
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full font-semibold bg-slate-100 text-slate-600">
+                                Menunggu ACC
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
         );
@@ -1436,7 +1542,9 @@ export default function SiswaPage() {
               required
               value={parentPin}
               onChange={(e) => setParentPin(e.target.value)}
-              placeholder="PIN Orang Tua (default: 1234)"
+              placeholder={
+                student.isDefaultPin ? "PIN Orang Tua (bawaan: 1234)" : "Masukkan PIN Orang Tua"
+              }
               className="w-full border rounded-xl px-3.5 py-2.5 text-sm"
             />
             {student.isDefaultPin && (
