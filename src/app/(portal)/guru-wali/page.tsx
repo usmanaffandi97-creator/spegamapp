@@ -33,7 +33,7 @@ export default function GuruWaliPage() {
   const [tab, setTab] = useState<"beranda" | "binaan" | "laporan">("beranda");
   const [search, setSearch] = useState("");
   const [binaanFilter, setBinaanFilter] = useState<
-    "all" | "notToday" | "needAcc" | "priority" | "unverified"
+    "all" | "notToday" | "needAcc" | "priority"
   >("all");
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
   const [weeklyNoteMap, setWeeklyNoteMap] = useState<Record<string, string>>({});
@@ -82,16 +82,12 @@ export default function GuruWaliPage() {
     const matchSearch =
       m.name.toLowerCase().includes(search.toLowerCase()) || m.nis.includes(search);
     const hasToday = (m.habit7Logs || []).some((l: any) => l.date === today);
-    const pendingAcc = (m.habit7Logs || []).filter(
-      (l: any) => l.parentVerified && !l.teacherFeedback
-    ).length;
-    const hasUnverified = (m.habit7Logs || []).some((l: any) => !l.parentVerified);
+    const pendingAcc = (m.habit7Logs || []).filter((l: any) => !l.teacherFeedback).length;
 
     if (!matchSearch) return false;
     if (binaanFilter === "notToday") return !hasToday;
     if (binaanFilter === "needAcc") return pendingAcc > 0;
     if (binaanFilter === "priority") return m.isLowPriority;
-    if (binaanFilter === "unverified") return hasUnverified || m.habit7Logs.length === 0;
     return true;
   });
 
@@ -310,7 +306,6 @@ export default function GuruWaliPage() {
                   { id: "notToday", label: "Belum Isi Hari Ini" },
                   { id: "needAcc", label: "Menunggu ACC" },
                   { id: "priority", label: "Prioritas" },
-                  { id: "unverified", label: "Belum Verifikasi Ortu" },
                 ].map((f) => (
                   <button
                     key={f.id}
@@ -382,7 +377,7 @@ export default function GuruWaliPage() {
                       <th className="px-4 py-3 font-bold">Siswa</th>
                       <th className="px-4 py-3 font-bold">Hari Ini ({today})</th>
                       <th className="px-4 py-3 font-bold">Keaktifan 7 KAIH</th>
-                      <th className="px-4 py-3 font-bold">Status Ortu &amp; ACC</th>
+                      <th className="px-4 py-3 font-bold">Status ACC</th>
                       <th className="px-4 py-3 font-bold text-right">Aksi</th>
                     </tr>
                   </thead>
@@ -393,7 +388,7 @@ export default function GuruWaliPage() {
                         ? HABIT_7_ITEMS.filter((i) => todayLog[i.key]).length
                         : 0;
                       const pendingAcc = (st.habit7Logs || []).filter(
-                        (l: any) => l.parentVerified && !l.teacherFeedback
+                        (l: any) => !l.teacherFeedback
                       ).length;
 
                       return (
@@ -456,28 +451,15 @@ export default function GuruWaliPage() {
                             </p>
                           </td>
                           <td className="px-4 py-3 space-y-1">
-                            <div className="flex flex-wrap gap-1.5">
-                              <span
-                                className={`px-2 py-0.5 rounded-md font-semibold text-[11px] ${
-                                  st.unverifiedLogsCount > 0
-                                    ? "bg-amber-50 text-amber-800 border border-amber-200"
-                                    : "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                }`}
-                              >
-                                {st.unverifiedLogsCount > 0
-                                  ? `${st.unverifiedLogsCount} blm Ortu`
-                                  : "Ortu ✓"}
-                              </span>
-                              <span
-                                className={`px-2 py-0.5 rounded-md font-semibold text-[11px] ${
-                                  pendingAcc > 0
-                                    ? "bg-sky-50 text-sky-800 border border-sky-200"
-                                    : "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                }`}
-                              >
-                                {pendingAcc > 0 ? `${pendingAcc} tunggu ACC` : "ACC ✓"}
-                              </span>
-                            </div>
+                            <span
+                              className={`px-2 py-0.5 rounded-md font-semibold text-[11px] ${
+                                pendingAcc > 0
+                                  ? "bg-sky-50 text-sky-800 border border-sky-200"
+                                  : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                              }`}
+                            >
+                              {pendingAcc > 0 ? `${pendingAcc} tunggu ACC` : "ACC ✓"}
+                            </span>
                           </td>
                           <td className="px-4 py-3 text-right">
                             <div className="inline-flex items-center gap-1.5">
@@ -615,22 +597,11 @@ export default function GuruWaliPage() {
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div>
-                              <b className="text-slate-900">{log.date}</b> • {done}/7 Kebiasaan{" "}
-                              <span
-                                className={`ml-1 font-bold ${
-                                  log.parentVerified ? "text-emerald-700" : "text-amber-700"
-                                }`}
-                              >
-                                ({log.parentVerified ? "Terverifikasi Ortu" : "Belum Verifikasi Ortu"})
-                              </span>
+                              <b className="text-slate-900">{log.date}</b> • {done}/7 Kebiasaan
                             </div>
                             {log.teacherFeedback ? (
                               <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
                                 <CheckCircle2 className="h-3.5 w-3.5" /> Sudah Di-ACC
-                              </span>
-                            ) : !log.parentVerified ? (
-                              <span className="inline-flex items-center text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg">
-                                Menunggu Verifikasi Ortu
                               </span>
                             ) : (
                               <button

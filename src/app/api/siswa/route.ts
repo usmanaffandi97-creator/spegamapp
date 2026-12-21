@@ -287,12 +287,11 @@ export async function POST(req: Request) {
       where: { studentId_date: { studentId: student.id, date: targetDate } },
       select: { parentVerified: true, teacherFeedback: true },
     });
-    if (existing && (existing.parentVerified || existing.teacherFeedback)) {
+    if (existing && existing.teacherFeedback) {
       return NextResponse.json(
         {
-          error: existing.teacherFeedback
-            ? "Jurnal tanggal ini sudah diverifikasi Orang Tua dan di-ACC Guru Wali sehingga terkunci."
-            : "Jurnal tanggal ini sudah diverifikasi Orang Tua sehingga terkunci dan tidak dapat diubah.",
+          error:
+            "Jurnal tanggal ini sudah di-ACC Guru Wali sehingga terkunci dan tidak dapat diubah.",
         },
         { status: 400 }
       );

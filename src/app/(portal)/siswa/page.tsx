@@ -23,6 +23,7 @@ import {
 import { HABIT_7_ITEMS } from "@/lib/constants";
 import { QrCodeImage } from "@/components/QrCodeImage";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
+import { PdfPreviewModal } from "@/components/PdfPreviewModal";
 import { downloadRaporDigitalPdf } from "@/lib/raporPdf";
 import { daysAgoWib, todayWib } from "@/lib/date";
 import { jsPDF } from "jspdf";
@@ -36,11 +37,10 @@ export default function SiswaPage() {
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ text: string; type: "ok" | "err" } | null>(null);
 
-  // Modals
-  const [pinModalOpen, setPinModalOpen] = useState(false);
-  const [parentPin, setParentPin] = useState("");
-  const [newParentPin, setNewParentPin] = useState("");
-  const [selectedLogIds, setSelectedLogIds] = useState<string[]>([]);
+  // Modals & Cetak Mingguan
+  const [habitPrintFrom, setHabitPrintFrom] = useState(() => daysAgoWib(6));
+  const [habitPrintTo, setHabitPrintTo] = useState(() => todayWib());
+  const [pdfPreview, setPdfPreview] = useState<{ pdfUrl: string; title: string } | null>(null);
   const [qrZoomOpen, setQrZoomOpen] = useState(false);
   const [sklPreviewOpen, setSklPreviewOpen] = useState(false);
   const [bkModalOpen, setBkModalOpen] = useState(false);
@@ -105,35 +105,6 @@ export default function SiswaPage() {
     } finally {
       setSaving(false);
     }
-  }
-
-  async function verifyParentBulk(e: React.FormEvent) {
-    e.preventDefault();
-    const res = await fetch("/api/siswa", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "VERIFY_PARENT_BULK",
-        pin: parentPin,
-        newPin: data?.student?.isDefaultPin ? newParentPin : undefined,
-        logIds: selectedLogIds,
-      }),
-    });
-    const d = await res.json();
-    if (!res.ok) {
-      showToast(d.error || "PIN salah", "err");
-      return;
-    }
-    showToast(
-      d.pinChanged
-        ? `${d.count} jurnal diverifikasi & PIN baru Orang Tua berhasil disimpan!`
-        : `${d.count} jurnal berhasil diverifikasi Orang Tua!`
-    );
-    setPinModalOpen(false);
-    setParentPin("");
-    setNewParentPin("");
-    setSelectedLogIds([]);
-    await load();
   }
 
   async function registerEkskul(ex: any) {
@@ -431,16 +402,13 @@ export default function SiswaPage() {
             </button>
             <button
               type="button"
-              onClick={() => {
-                setTab("habit");
-                setPinModalOpen(true);
-              }}
+              onClick={() => setTab("habit")}
               className="p-3.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white text-left shadow-sm transition"
             >
-              <Lock className="h-5 w-5 mb-1.5" />
-              <p className="font-bold text-xs sm:text-sm">Verifikasi PIN Ortu</p>
+              <FileDown className="h-5 w-5 mb-1.5" />
+              <p className="font-bold text-xs sm:text-sm">Cetak Jurnal 1 Minggu</p>
               <p className="text-[11px] text-amber-100">
-                {student.habit7Logs.filter((l: any) => !l.parentVerified).length} tunggu PIN
+                Untuk tanda tangan Orang Tua
               </p>
             </button>
             <button
@@ -494,8 +462,8 @@ export default function SiswaPage() {
                 const todayDoneCount = todayLog
                   ? HABIT_7_ITEMS.filter((i) => todayLog[i.key]).length
                   : 0;
-                const unverifiedCount = student.habit7Logs.filter(
-                  (l: any) => !l.parentVerified
+                const unaccCount = student.habit7Logs.filter(
+                  (l: any) => !l.teacherFeedback
                 ).length;
                 const last7 = student.habit7Logs.slice(0, 7).reverse();
 
@@ -517,7 +485,7 @@ export default function SiswaPage() {
                     </div>
 
                     <p className="text-xs text-slate-500">
-                      Menunggu verifikasi PIN Orang Tua: <b>{unverifiedCount} hari</b>.
+                      Menunggu ACC Guru Wali: <b>{unaccCount} hari</b>.
                     </p>
 
                     <div className="grid grid-cols-7 gap-2 items-end h-28 pt-2">
@@ -711,7 +679,7 @@ export default function SiswaPage() {
       {/* TAB 1: 7 KEBIASAAN */}
       {tab === "habit" && (() => {
         const currentLog = student.habit7Logs.find((l: any) => l.date === date);
-        const isHabitLocked = Boolean(currentLog?.parentVerified || currentLog?.teacherFeedback);
+        const isHabitLocked = Boolean(currentLog?.teacherFeedback);
         return (
         <div className="grid lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-4">
@@ -755,15 +723,7 @@ export default function SiswaPage() {
               <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-2">
                 <Lock className="h-4 w-4 text-emerald-700 shrink-0" />
                 <span>
-                  {currentLog?.teacherFeedback ? (
-                    <>
-                      Jurnal tanggal <b>{date}</b> sudah diverifikasi Orang Tua dan di-ACC Guru Wali sehingga terkunci dan tidak dapat diubah.
-                    </>
-                  ) : (
-                    <>
-                      Jurnal tanggal <b>{date}</b> sudah diverifikasi Orang Tua sehingga terkunci dan tidak dapat diubah.
-                    </>
-                  )}
+                  Jurnal tanggal <b>{date}</b> sudah di-ACC Guru Wali sehingga terkunci dan tidak dapat diubah.
                 </span>
               </div>
             )}
@@ -819,50 +779,50 @@ export default function SiswaPage() {
           </div>
 
           <div className="space-y-4">
-            {/* Verifikasi Massal Orang Tua ber-PIN */}
+            {/* Cetak Jurnal Mingguan untuk Tanda Tangan Orang Tua */}
             <div className="bg-white rounded-3xl border border-slate-200 p-5 shadow-sm space-y-3">
               <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                <Lock className="h-4 w-4 text-emerald-600" /> Verifikasi Orang Tua (PIN)
+                <FileDown className="h-4 w-4 text-emerald-600" /> Cetak Jurnal 1 Minggu
               </h3>
               <p className="text-xs text-slate-500">
-                Orang Tua dapat mencentang beberapa hari sekaligus untuk diverifikasi dengan PIN.
+                Pilih rentang tanggal (maks. 14 hari) untuk dicetak dan ditandatangani Orang Tua di setiap baris hari.
               </p>
-              {unverifiedLogs.length === 0 ? (
-                <p className="text-xs text-emerald-700 bg-emerald-50 p-3 rounded-xl">
-                  Semua jurnal sudah diverifikasi Orang Tua.
-                </p>
-              ) : (
-                <>
-                  <div className="space-y-1.5 max-h-44 overflow-y-auto">
-                    {unverifiedLogs.map((l: any) => (
-                      <label
-                        key={l.id}
-                        className="flex items-center gap-2 p-2 rounded-xl bg-slate-50 border text-xs cursor-pointer"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={selectedLogIds.includes(l.id)}
-                          onChange={(e) =>
-                            setSelectedLogIds((prev) =>
-                              e.target.checked
-                                ? [...prev, l.id]
-                                : prev.filter((x) => x !== l.id)
-                            )
-                          }
-                        />
-                        <span>Tanggal {l.date}</span>
-                      </label>
-                    ))}
-                  </div>
-                  <button
-                    disabled={selectedLogIds.length === 0}
-                    onClick={() => setPinModalOpen(true)}
-                    className="w-full bg-slate-900 text-white text-xs font-bold py-2.5 rounded-xl disabled:opacity-40"
-                  >
-                    Verifikasi {selectedLogIds.length} Jurnal dengan PIN
-                  </button>
-                </>
-              )}
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Dari Tanggal
+                  </label>
+                  <input
+                    type="date"
+                    value={habitPrintFrom}
+                    onChange={(e) => setHabitPrintFrom(e.target.value)}
+                    className="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Sampai Tanggal
+                  </label>
+                  <input
+                    type="date"
+                    value={habitPrintTo}
+                    onChange={(e) => setHabitPrintTo(e.target.value)}
+                    className="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setPdfPreview({
+                    pdfUrl: `/api/siswa/habit-pdf?from=${habitPrintFrom}&to=${habitPrintTo}`,
+                    title: `Laporan Mingguan 7 KAIH (${habitPrintFrom} s.d. ${habitPrintTo})`,
+                  })
+                }
+                className="w-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold py-2.5 rounded-xl flex items-center justify-center gap-1.5"
+              >
+                <FileDown className="h-3.5 w-3.5" /> Preview &amp; Cetak Jurnal (.PDF)
+              </button>
             </div>
 
             {/* Catatan Bimbingan Guru Wali */}
@@ -896,9 +856,6 @@ export default function SiswaPage() {
                 <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-800">
                   Terkirim: {student.habit7Logs.length} hari
                 </span>
-                <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-                  Ortu ✓: {student.habit7Logs.filter((l: any) => l.parentVerified).length}
-                </span>
                 <span className="px-3 py-1 rounded-full bg-sky-50 text-sky-800 border border-sky-200">
                   ACC Guru Wali ✓: {student.habit7Logs.filter((l: any) => Boolean(l.teacherFeedback)).length}
                 </span>
@@ -918,7 +875,6 @@ export default function SiswaPage() {
                       <th className="px-3 py-2.5 font-bold">Capaian</th>
                       <th className="px-3 py-2.5 font-bold">Catatan Kegiatan</th>
                       <th className="px-3 py-2.5 font-bold">Status Pengiriman</th>
-                      <th className="px-3 py-2.5 font-bold">Verifikasi Ortu</th>
                       <th className="px-3 py-2.5 font-bold">ACC Guru Wali</th>
                     </tr>
                   </thead>
@@ -947,17 +903,6 @@ export default function SiswaPage() {
                             <span className="px-2 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800">
                               Terkirim ✓
                             </span>
-                          </td>
-                          <td className="px-3 py-2.5 whitespace-nowrap">
-                            {l.parentVerified ? (
-                              <span className="px-2 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800">
-                                Terverifikasi ✓
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-800">
-                                Menunggu Ortu
-                              </span>
-                            )}
                           </td>
                           <td className="px-3 py-2.5 whitespace-nowrap">
                             {l.teacherFeedback ? (
@@ -1529,61 +1474,6 @@ export default function SiswaPage() {
         </div>
       )}
 
-      {/* MODAL PIN ORANG TUA */}
-      {pinModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-          <form onSubmit={verifyParentBulk} className="bg-white rounded-3xl max-w-sm w-full p-6 space-y-4">
-            <h3 className="font-bold text-base">Masukkan PIN Orang Tua</h3>
-            <p className="text-xs text-slate-500">
-              Verifikasi {selectedLogIds.length} hari jurnal 7 Kebiasaan Anak Hebat.
-            </p>
-            <input
-              type="password"
-              required
-              value={parentPin}
-              onChange={(e) => setParentPin(e.target.value)}
-              placeholder={
-                student.isDefaultPin ? "PIN Orang Tua (bawaan: 1234)" : "Masukkan PIN Orang Tua"
-              }
-              className="w-full border rounded-xl px-3.5 py-2.5 text-sm"
-            />
-            {student.isDefaultPin && (
-              <div className="space-y-1.5 bg-amber-50 border border-amber-200 p-3 rounded-2xl">
-                <p className="text-[11px] font-semibold text-amber-900">
-                  PIN masih bawaan (1234). Wajib buat PIN baru rahasia Orang Tua (4-8 digit angka):
-                </p>
-                <input
-                  type="password"
-                  required
-                  inputMode="numeric"
-                  minLength={4}
-                  maxLength={8}
-                  value={newParentPin}
-                  onChange={(e) => setNewParentPin(e.target.value)}
-                  placeholder="Masukkan PIN Baru (bukan 1234)"
-                  className="w-full border border-amber-300 bg-white rounded-xl px-3 py-2 text-sm"
-                />
-              </div>
-            )}
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setPinModalOpen(false)}
-                className="flex-1 bg-slate-100 py-2.5 rounded-xl text-sm font-semibold"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                className="flex-1 bg-emerald-600 text-white py-2.5 rounded-xl text-sm font-semibold"
-              >
-                Verifikasi
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
       {/* MODAL PERBESAR QR */}
       {qrZoomOpen && (
         <div
@@ -1676,6 +1566,12 @@ export default function SiswaPage() {
           </form>
         </div>
       )}
+
+      <PdfPreviewModal
+        pdfUrl={pdfPreview?.pdfUrl || null}
+        title={pdfPreview?.title}
+        onClose={() => setPdfPreview(null)}
+      />
 
       <MobileBottomNav
         activeId={tab}
