@@ -330,6 +330,20 @@ export default function PelatihPage() {
                     </option>
                   ))}
                 </select>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next: Record<string, string> = {};
+                    activeMembers.forEach((m: any) => {
+                      next[m.studentId] = active.kbmExcusedMap?.[m.studentId] || "HADIR";
+                    });
+                    setAttMap(next);
+                    showToast("Semua anggota ditandai HADIR.");
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold shrink-0"
+                >
+                  Semua Hadir
+                </button>
                 <div className="relative flex-1 min-w-[180px]">
                   <Search className="h-4 w-4 text-slate-400 absolute left-3 top-2.5" />
                   <input
@@ -413,7 +427,7 @@ export default function PelatihPage() {
                 studentId: m.studentId,
                 status: attMap[m.studentId] || "HADIR",
               }));
-              await fetch("/api/pelatih", {
+              const res = await fetch("/api/pelatih", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -426,6 +440,11 @@ export default function PelatihPage() {
                   records,
                 }),
               });
+              const d = await res.json().catch(() => ({}));
+              if (!res.ok) {
+                showToast(d.error || "Gagal menyimpan absensi.");
+                return;
+              }
               showToast(
                 isHoliday
                   ? "Tanggal ditandai Libur Latihan."

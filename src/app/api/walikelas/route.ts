@@ -179,5 +179,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true });
   }
 
+  if (body.action === "UPDATE_STUDENT_SPECIAL") {
+    await prisma.student.update({
+      where: { id: body.studentId },
+      data: {
+        isAbk: Boolean(body.isAbk),
+        specialSupportNote: body.specialSupportNote ? String(body.specialSupportNote).trim() : null,
+      },
+    });
+    return NextResponse.json({ ok: true });
+  }
+
   return NextResponse.json({ error: "Aksi tidak dikenali" }, { status: 400 });
 }

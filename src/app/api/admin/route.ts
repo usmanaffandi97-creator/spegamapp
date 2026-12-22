@@ -208,6 +208,21 @@ export async function POST(req: Request) {
         guruWaliId: body.guruWaliId || null,
       },
     });
+    if (student.classroomId) {
+      const cls = await prisma.classroom.findUnique({ where: { id: student.classroomId } });
+      if (cls) {
+        const mand = await prisma.extracurricular.findMany({
+          where: { isActive: true, isMandatory: true, mandatoryGrade: cls.gradeLevel },
+        });
+        for (const m of mand) {
+          await prisma.extracurricularMember.upsert({
+            where: { extracurricularId_studentId: { extracurricularId: m.id, studentId: student.id } },
+            update: { status: "AKTIF", joinedAt: todayWib() },
+            create: { extracurricularId: m.id, studentId: student.id, status: "AKTIF", joinedAt: todayWib() },
+          });
+        }
+      }
+    }
     return NextResponse.json({ ok: true, student });
   }
 
@@ -229,7 +244,7 @@ export async function POST(req: Request) {
           roles: { create: [{ role: "SISWA" }] },
         },
       });
-      await prisma.student.create({
+      const createdSt = await prisma.student.create({
         data: {
           userId: u.id,
           nis: String(r.nis),
@@ -240,6 +255,18 @@ export async function POST(req: Request) {
           classroomId: cls?.id || null,
         },
       });
+      if (cls) {
+        const mand = await prisma.extracurricular.findMany({
+          where: { isActive: true, isMandatory: true, mandatoryGrade: cls.gradeLevel },
+        });
+        for (const m of mand) {
+          await prisma.extracurricularMember.upsert({
+            where: { extracurricularId_studentId: { extracurricularId: m.id, studentId: createdSt.id } },
+            update: { status: "AKTIF", joinedAt: todayWib() },
+            create: { extracurricularId: m.id, studentId: createdSt.id, status: "AKTIF", joinedAt: todayWib() },
+          });
+        }
+      }
       count++;
     }
     return NextResponse.json({ ok: true, count });
@@ -594,17 +621,87 @@ export async function POST(req: Request) {
   }
 
   if (body.action === "UPDATE_EKSKUL") {
-    await prisma.extracurricular.update({
+    const updated = await prisma.extracurricular.update({
       where: { id: body.id },
       data: {
         maxQuota: body.maxQuota ? Number(body.maxQuota) : undefined,
-        regOpenFrom: body.regOpenFrom || null,
-        regOpenUntil: body.regOpenUntil || null,
+        regOpenFrom: body.regOpenFrom !== undefined ? body.regOpenFrom || null : undefined,
+        regOpenUntil: body.regOpenUntil !== undefined ? body.regOpenUntil || null : undefined,
         disabledGrades: body.disabledGrades || undefined,
         isActive: body.isActive !== undefined ? Boolean(body.isActive) : undefined,
+        coachId: body.coachId !== undefined ? body.coachId || null : undefined,
       },
     });
-    return NextResponse.json({ ok: true });
+    if (body.coachId) {
+      const coachTeacher = await prisma.teacher.findUnique({ where: { id: body.coachId } });
+      if (coachTeacher) {
+        await prisma.userRole.upsert({
+          where: { userId_role: { userId: coachTeacher.userId, role: "PELATIH_EKSKUL" } },
+          update: {},
+          create: { userId: coachTeacher.userId, role: "PELATIH_EKSKUL" },
+        });
+      }
+    }
+    return NextResponse.json({ ok: true, ekskul: updated });
+  }
+
+  if (body.action === "CREATE_EXTERNAL_COACH") {
+    const username = String(body.username || "").trim();
+    const name = String(body.name || "").trim();
+    if (!username || !name) {
+      return NextResponse.json({ error: "Nama dan username wajib diisi." }, { status: 400 });
+    }
+    const dup = await prisma.user.findUnique({ where: { username } });
+    if (dup) {
+      return NextResponse.json({ error: "Username sudah dipakai." }, { status: 400 });
+    }
+    const user = await prisma.user.create({
+      data: {
+        username,
+        password: hashedDefault,
+        fullName: name,
+        mustChangePassword: true,
+        roles: { create: [{ role: "PELATIH_EKSKUL" }] },
+      },
+    });
+    const coach = await prisma.teacher.create({
+      data: {
+        userId: user.id,
+        nip: `EXT-${Date.now().toString().slice(-6)}`,
+        name,
+      },
+    });
+    if (body.extracurricularId) {
+      await prisma.extracurricular.update({
+        where: { id: body.extracurricularId },
+        data: { coachId: coach.id },
+      });
+    }
+    return NextResponse.json({ ok: true, coach });
+  }
+
+  if (body.action === "SYNC_MANDATORY_EKSKUL") {
+    const mandatoryList = await prisma.extracurricular.findMany({
+      where: { isActive: true, isMandatory: true, mandatoryGrade: { not: null } },
+    });
+    const activeStudents = await prisma.student.findMany({
+      where: { status: "AKTIF" },
+      include: { classroom: true },
+    });
+    let count = 0;
+    for (const ex of mandatoryList) {
+      for (const st of activeStudents) {
+        if (st.classroom?.gradeLevel === ex.mandatoryGrade) {
+          await prisma.extracurricularMember.upsert({
+            where: { extracurricularId_studentId: { extracurricularId: ex.id, studentId: st.id } },
+            update: { status: "AKTIF" },
+            create: { extracurricularId: ex.id, studentId: st.id, status: "AKTIF", joinedAt: todayWib() },
+          });
+          count++;
+        }
+      }
+    }
+    return NextResponse.json({ ok: true, count });
   }
 
   if (body.action === "CREATE_ANNOUNCEMENT") {

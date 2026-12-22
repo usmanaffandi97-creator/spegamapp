@@ -220,6 +220,30 @@ export async function GET() {
   ).length;
   const attPct = totalAtt > 0 ? Math.round((hadirAtt / totalAtt) * 100) : 100;
 
+  const [ekskulAchievements, allDispensations] = await Promise.all([
+    prisma.extracurricularAchievement.findMany({
+      where: {
+        approvalStatus: "APPROVED",
+        students: { some: { studentId: student.id } },
+      },
+      orderBy: { date: "desc" },
+      include: { extracurricular: { select: { name: true } } },
+    }),
+    prisma.dispensasiLomba.findMany({
+      orderBy: { startDate: "desc" },
+      take: 40,
+      include: { extracurricular: { select: { name: true } } },
+    }),
+  ]);
+  const ekskulDispensations = allDispensations.filter((d) => {
+    try {
+      const ids: string[] = JSON.parse(d.studentIds || "[]");
+      return ids.includes(student.id);
+    } catch {
+      return false;
+    }
+  });
+
   return NextResponse.json({
     student: {
       ...student,
@@ -227,6 +251,8 @@ export async function GET() {
       isDefaultPin: student.parentPin === "1234",
       graduationSkl: sklOpen ? student.graduationSkl : null,
     },
+    ekskulAchievements,
+    ekskulDispensations,
     sklOpen,
     gradesOpen,
     subjectFinalGrades: gradesOpen ? subjectFinalGrades : [],
@@ -509,6 +535,19 @@ export async function POST(req: Request) {
   }
 
   if (body.action === "LEAVE_EKSKUL") {
+    const ekskul = await prisma.extracurricular.findUnique({
+      where: { id: body.extracurricularId },
+    });
+    const openUntil = ekskul?.regOpenUntil || settings?.ekskulOpenUntil || "2099-12-31";
+    if (today > openUntil) {
+      return NextResponse.json(
+        {
+          error:
+            "Masa pendaftaran/perubahan ekskul sudah ditutup. Hubungi Pelatih atau Koordinator untuk pindah/keluar.",
+        },
+        { status: 400 }
+      );
+    }
     await prisma.extracurricularMember.updateMany({
       where: {
         extracurricularId: body.extracurricularId,

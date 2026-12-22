@@ -40,6 +40,7 @@ export default function AdminPage() {
   const [bulkClassId, setBulkClassId] = useState("");
   const [csvText, setCsvText] = useState("");
   const [qrLayout, setQrLayout] = useState<"idcard" | "sticker">("idcard");
+  const [qrFilter, setQrFilter] = useState("");
   const [roleEditModal, setRoleEditModal] = useState<any>(null);
   const [roleDraft, setRoleDraft] = useState<string[]>([]);
   const [teacherSearch, setTeacherSearch] = useState("");
@@ -85,6 +86,11 @@ export default function AdminPage() {
     maxQuota: 30,
     registrationType: "LANGSUNG",
     coachId: "",
+  });
+  const [extCoach, setExtCoach] = useState({
+    name: "",
+    username: "",
+    extracurricularId: "",
   });
   const [newAnn, setNewAnn] = useState({
     title: "",
@@ -529,6 +535,32 @@ export default function AdminPage() {
               })}
             </div>
           </div>
+
+          {/* Panel Audit Log Admin Utama */}
+          <div className="lg:col-span-2 bg-white rounded-3xl border p-6 shadow-sm space-y-3">
+            <h2 className="font-bold text-base">Riwayat Aktivitas Penting (Audit Log)</h2>
+            {(data.auditLogs || []).length === 0 ? (
+              <p className="text-xs text-slate-400">Belum ada catatan aktivitas sensitif.</p>
+            ) : (
+              <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 text-xs">
+                {(data.auditLogs || []).map((log: any) => (
+                  <div key={log.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-slate-900">{log.actorName}</span>{" "}
+                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px]">
+                        {log.action}
+                      </span>{" "}
+                      • <span className="font-semibold">{log.target}</span>
+                      {log.detail && <span className="text-slate-500"> — {log.detail}</span>}
+                    </div>
+                    <span className="text-[11px] text-slate-400">
+                      {new Date(log.createdAt).toLocaleString("id-ID")}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -796,6 +828,7 @@ export default function AdminPage() {
               </table>
             </div>
           </div>
+
         </div>
       )}
 
@@ -1223,7 +1256,17 @@ export default function AdminPage() {
 
             <div className="bg-white rounded-3xl border p-6 shadow-sm space-y-3 max-h-96 overflow-y-auto">
               <h2 className="font-bold text-base">Plotting Guru Wali (Lintas Kelas)</h2>
-              {data.students.map((s: any) => (
+              {data.students
+              .filter((s: any) => {
+                const q = qrFilter.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  s.name.toLowerCase().includes(q) ||
+                  s.nis.toLowerCase().includes(q) ||
+                  (s.classroom?.name || "").toLowerCase().includes(q)
+                );
+              })
+              .map((s: any) => (
                 <div key={s.id} className="flex justify-between items-center p-3 rounded-2xl bg-slate-50 border">
                   <span className="text-sm font-semibold">{s.name} ({s.classroom?.name || "-"})</span>
                   <select
@@ -1247,6 +1290,7 @@ export default function AdminPage() {
               ))}
             </div>
           </div>
+
         </div>
       )}
 
@@ -1344,34 +1388,153 @@ export default function AdminPage() {
                 <option value="LANGSUNG">Langsung Aktif</option>
                 <option value="SELEKSI">Perlu Seleksi Pelatih</option>
               </select>
+              <select
+                value={newEkskul.coachId}
+                onChange={(e) => setNewEkskul({ ...newEkskul, coachId: e.target.value })}
+                className="col-span-2 border rounded-xl px-3 py-2 bg-white"
+              >
+                <option value="">-- Pilih Pelatih (Opsional) --</option>
+                {(data.teachers || []).map((t: any) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} {String(t.nip || "").startsWith("EXT-") ? "[Pelatih Luar]" : `(${t.nip})`}
+                  </option>
+                ))}
+              </select>
               <button type="submit" className="col-span-2 bg-slate-900 text-white py-2 rounded-xl font-bold">
                 Tambah Ekskul
               </button>
             </form>
+
+            {/* Tambah Pelatih Luar (Non-Pegawai) & Sinkron Ekskul Wajib */}
+            <div className="p-3.5 rounded-2xl bg-sky-50 border border-sky-200 space-y-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-bold text-sky-900">
+                  Tambah Pelatih Luar (Non-Pegawai / Tanpa NIP)
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    postAdmin(
+                      { action: "SYNC_MANDATORY_EKSKUL" },
+                      "Siswa tingkat wajib berhasil disinkronkan ke ekskul wajib!"
+                    )
+                  }
+                  className="px-2.5 py-1 rounded-lg bg-emerald-700 text-white font-bold text-[11px]"
+                >
+                  Sinkron Ekskul Wajib
+                </button>
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  await postAdmin(
+                    { action: "CREATE_EXTERNAL_COACH", ...extCoach },
+                    `Pelatih luar ${extCoach.name} berhasil ditambahkan! Sandi awal: 123456`
+                  );
+                  setExtCoach({ name: "", username: "", extracurricularId: "" });
+                }}
+                className="grid sm:grid-cols-4 gap-2"
+              >
+                <input
+                  required
+                  placeholder="Nama Pelatih"
+                  value={extCoach.name}
+                  onChange={(e) => setExtCoach({ ...extCoach, name: e.target.value })}
+                  className="border rounded-xl px-2.5 py-1.5 bg-white"
+                />
+                <input
+                  required
+                  placeholder="Username Login"
+                  value={extCoach.username}
+                  onChange={(e) => setExtCoach({ ...extCoach, username: e.target.value })}
+                  className="border rounded-xl px-2.5 py-1.5 bg-white"
+                />
+                <select
+                  value={extCoach.extracurricularId}
+                  onChange={(e) =>
+                    setExtCoach({ ...extCoach, extracurricularId: e.target.value })
+                  }
+                  className="border rounded-xl px-2.5 py-1.5 bg-white"
+                >
+                  <option value="">-- Langsung Tugaskan Ekskul --</option>
+                  {data.ekskuls.map((ex: any) => (
+                    <option key={ex.id} value={ex.id}>
+                      {ex.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="submit"
+                  className="bg-sky-700 text-white font-bold rounded-xl px-3 py-1.5"
+                >
+                  Buat Akun Pelatih
+                </button>
+              </form>
+            </div>
+
             <div className="space-y-2">
               {data.ekskuls.map((ex: any) => (
-                <div key={ex.id} className="p-3 rounded-2xl bg-slate-50 border flex justify-between text-xs">
+                <div key={ex.id} className="p-3 rounded-2xl bg-slate-50 border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                   <div>
-                    <p className="font-bold text-sm">{ex.name}</p>
+                    <p className="font-bold text-sm">
+                      {ex.name}{" "}
+                      {!ex.isActive && (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">
+                          Nonaktif
+                        </span>
+                      )}
+                    </p>
                     <p className="text-slate-500">
-                      {ex.members.length}/{ex.maxQuota} peserta • {ex.registrationType}
+                      {ex.members.length}/{ex.maxQuota} peserta • {ex.registrationType} • Pelatih:{" "}
+                      <b>{ex.coach?.name || "Belum ditunjuk"}</b>
                     </p>
                   </div>
-                  <button
-                    onClick={() =>
-                      postAdmin(
-                        { action: "UPDATE_EKSKUL", id: ex.id, maxQuota: ex.maxQuota + 5 },
-                        `Kuota ${ex.name} ditambah +5.`
-                      )
-                    }
-                    className="bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-lg font-bold h-fit"
-                  >
-                    +5 Kuota
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <select
+                      value={ex.coachId || ""}
+                      onChange={(e) =>
+                        postAdmin(
+                          { action: "UPDATE_EKSKUL", id: ex.id, coachId: e.target.value },
+                          `Pelatih ${ex.name} diperbarui.`
+                        )
+                      }
+                      className="border rounded-lg px-2 py-1 bg-white text-xs"
+                    >
+                      <option value="">-- Pilih Pelatih --</option>
+                      {(data.teachers || []).map((t: any) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} {String(t.nip || "").startsWith("EXT-") ? "[Luar]" : ""}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={() =>
+                        postAdmin(
+                          { action: "UPDATE_EKSKUL", id: ex.id, maxQuota: ex.maxQuota + 5 },
+                          `Kuota ${ex.name} ditambah +5.`
+                        )
+                      }
+                      className="bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-lg font-bold"
+                    >
+                      +5 Kuota
+                    </button>
+                    <button
+                      onClick={() =>
+                        postAdmin(
+                          { action: "UPDATE_EKSKUL", id: ex.id, isActive: !ex.isActive },
+                          `Status ${ex.name} diubah.`
+                        )
+                      }
+                      className="bg-slate-200 text-slate-800 px-2.5 py-1 rounded-lg font-bold"
+                    >
+                      {ex.isActive ? "Nonaktifkan" : "Aktifkan"}
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
           </div>
+
         </div>
       )}
 
@@ -1479,6 +1642,12 @@ export default function AdminPage() {
               >
                 Opsi 2: Stiker QR Kecil (16 / A4)
               </button>
+              <input
+                value={qrFilter}
+                onChange={(e) => setQrFilter(e.target.value)}
+                placeholder="Filter 1 siswa (Nama/NIS) atau Kelas..."
+                className="border rounded-xl px-3 py-1.5 text-xs w-56"
+              />
             </div>
             <button
               onClick={() => window.print()}
@@ -1495,7 +1664,17 @@ export default function AdminPage() {
                 : "grid grid-cols-4 gap-3"
             }
           >
-            {data.students.map((s: any) => (
+            {data.students
+              .filter((s: any) => {
+                const q = qrFilter.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  s.name.toLowerCase().includes(q) ||
+                  s.nis.toLowerCase().includes(q) ||
+                  (s.classroom?.name || "").toLowerCase().includes(q)
+                );
+              })
+              .map((s: any) => (
               <div
                 key={s.id}
                 className={`border-2 border-dashed border-slate-300 rounded-2xl p-3 flex items-center gap-3 bg-white ${
@@ -1601,6 +1780,7 @@ export default function AdminPage() {
               </button>
             </div>
           </div>
+
         </div>
       )}
 
@@ -1650,6 +1830,7 @@ export default function AdminPage() {
               </button>
             </div>
           </div>
+
         </div>
       )}
     </div>

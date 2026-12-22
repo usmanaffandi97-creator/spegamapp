@@ -19,6 +19,8 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const format = (searchParams.get("format") || "xlsx").toLowerCase();
   const isPreview = searchParams.get("preview") === "1";
+  const paper = searchParams.get("paper") === "a4" ? "a4" : ([215, 330] as [number, number]);
+  const ttdMode = searchParams.get("ttd") === "basah" ? "basah" : "digital";
 
   const [settings, ekskuls] = await Promise.all([
     prisma.schoolSettings.findUnique({ where: { id: "default" } }),
@@ -50,7 +52,7 @@ export async function GET(req: Request) {
   });
 
   if (format === "pdf") {
-    const doc = new jsPDF({ orientation: "landscape" });
+    const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: paper });
     const startY = drawKedinasanPdfHeader(doc, {
       settings,
       title: "REKAPITULASI EKSTRAKURIKULER SEKOLAH",
@@ -94,6 +96,7 @@ export async function GET(req: Request) {
       signerRole: "Koordinator Ekstrakurikuler",
       signerName: session.user.fullName,
       signerNip: session.user.teacher?.nip,
+      ttdMode,
     });
 
     const buf = Buffer.from(doc.output("arraybuffer"));

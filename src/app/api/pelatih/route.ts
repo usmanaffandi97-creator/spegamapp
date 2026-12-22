@@ -108,6 +108,19 @@ export async function POST(req: Request) {
   const body = await req.json();
   const today = todayWib();
 
+  if (body.extracurricularId) {
+    const owned = await prisma.extracurricular.findFirst({
+      where: { id: body.extracurricularId, coachId: session.user.teacher.id },
+      select: { id: true },
+    });
+    if (!owned) {
+      return NextResponse.json(
+        { error: "Anda hanya dapat mengelola ekstrakurikuler yang Anda latih." },
+        { status: 403 }
+      );
+    }
+  }
+
   if (body.action === "SAVE_ATTENDANCE") {
     const { extracurricularId, date, topic, isAdditional, isHoliday, records } = body as {
       extracurricularId: string;
@@ -117,6 +130,16 @@ export async function POST(req: Request) {
       isHoliday?: boolean;
       records: { studentId: string; status: string; note?: string }[];
     };
+
+    const diffMs =
+      new Date(`${today}T00:00:00Z`).getTime() - new Date(`${date}T00:00:00Z`).getTime();
+    const diffD = Math.round(diffMs / 86400000);
+    if (Number.isNaN(diffD) || diffD < 0 || diffD > 3) {
+      return NextResponse.json(
+        { error: "Revisi/input absensi oleh Pelatih maksimal H-3. Hubungi Koordinator/Admin." },
+        { status: 400 }
+      );
+    }
 
     await prisma.extracurricularSession.upsert({
       where: { extracurricularId_date: { extracurricularId, date } },

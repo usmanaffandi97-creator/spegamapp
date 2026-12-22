@@ -1,3 +1,4 @@
+import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
@@ -26,7 +27,7 @@ export async function GET() {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Belum login" }, { status: 401 });
 
-  const [settings, ekskuls, students, achievements, dispensations] = await Promise.all([
+  const [settings, ekskuls, students, achievements, dispensations, coaches] = await Promise.all([
     prisma.schoolSettings.findUnique({ where: { id: "default" } }),
     prisma.extracurricular.findMany({
       where: { isActive: true },
@@ -62,6 +63,11 @@ export async function GET() {
     prisma.dispensasiLomba.findMany({
       orderBy: { startDate: "desc" },
       include: { extracurricular: true },
+    }),
+    prisma.teacher.findMany({
+      where: { isActive: true },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, nip: true },
     }),
   ]);
 
@@ -170,6 +176,7 @@ export async function GET() {
     coachAbsentSessions,
     frequentAlpaStudents,
     predicateProgress,
+    coaches,
   });
 }
 
@@ -246,11 +253,94 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true });
   }
 
+  if (body.action === "ASSIGN_COACH") {
+    const updated = await prisma.extracurricular.update({
+      where: { id: body.extracurricularId },
+      data: { coachId: body.coachId || null },
+    });
+    if (body.coachId) {
+      const t = await prisma.teacher.findUnique({ where: { id: body.coachId } });
+      if (t) {
+        await prisma.userRole.upsert({
+          where: { userId_role: { userId: t.userId, role: "PELATIH_EKSKUL" } },
+          update: {},
+          create: { userId: t.userId, role: "PELATIH_EKSKUL" },
+        });
+      }
+    }
+    return NextResponse.json({ ok: true, ekskul: updated });
+  }
+
+  if (body.action === "CREATE_EXTERNAL_COACH") {
+    const username = String(body.username || "").trim();
+    const name = String(body.name || "").trim();
+    if (!username || !name) {
+      return NextResponse.json({ error: "Nama dan username pelatih wajib diisi." }, { status: 400 });
+    }
+    const dup = await prisma.user.findUnique({ where: { username } });
+    if (dup) {
+      return NextResponse.json({ error: "Username sudah dipakai akun lain." }, { status: 400 });
+    }
+    const hashed = await bcrypt.hash("123456", 10);
+    const user = await prisma.user.create({
+      data: {
+        username,
+        password: hashed,
+        fullName: name,
+        mustChangePassword: true,
+        roles: { create: [{ role: "PELATIH_EKSKUL" }] },
+      },
+    });
+    const coach = await prisma.teacher.create({
+      data: {
+        userId: user.id,
+        nip: `EXT-${Date.now().toString().slice(-6)}`,
+        name,
+      },
+    });
+    if (body.extracurricularId) {
+      await prisma.extracurricular.update({
+        where: { id: body.extracurricularId },
+        data: { coachId: coach.id },
+      });
+    }
+    return NextResponse.json({ ok: true, coach });
+  }
+
   if (body.action === "APPROVE_ACHIEVEMENT") {
-    await prisma.extracurricularAchievement.update({
+    const ach = await prisma.extracurricularAchievement.update({
       where: { id: body.achievementId },
       data: { approvalStatus: body.approve ? "APPROVED" : "REJECTED" },
+      include: { students: { include: { student: true } } },
     });
+    if (body.approve && ach.students.length > 0) {
+      for (const link of ach.students) {
+        await prisma.violationRecord.create({
+          data: {
+            studentId: link.studentId,
+            date: ach.date,
+            type: "KEBAIKAN",
+            category: "PRESTASI",
+            title: `Prestasi Ekskul: ${ach.title} (${ach.rank} - ${ach.level})`,
+            pointsDelta: 10,
+            reportedBy: session.user.fullName,
+            method: "SISTEM",
+            status: "SELESAI",
+          },
+        });
+        const updatedSt = await prisma.student.update({
+          where: { id: link.studentId },
+          data: { creditPoints: { increment: 10 } },
+        });
+        await prisma.notificationItem.create({
+          data: {
+            userId: updatedSt.userId,
+            title: "Prestasi Ekskul Disetujui (+10 Poin)!",
+            message: `${ach.title} (${ach.rank}) disetujui Koordinator Ekskul. Poin kebaikan +10.`,
+          },
+        });
+      }
+    }
     return NextResponse.json({ ok: true });
   }
 

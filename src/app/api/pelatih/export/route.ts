@@ -18,6 +18,8 @@ export async function GET(req: Request) {
   const extracurricularId = searchParams.get("extracurricularId");
   const format = (searchParams.get("format") || "pdf").toLowerCase();
   const isPreview = searchParams.get("preview") === "1";
+  const paper = searchParams.get("paper") === "a4" ? "a4" : ([215, 330] as [number, number]);
+  const ttdMode = searchParams.get("ttd") === "basah" ? "basah" : "digital";
 
   if (!extracurricularId) {
     return NextResponse.json({ error: "extracurricularId wajib diisi" }, { status: 400 });
@@ -85,10 +87,10 @@ export async function GET(req: Request) {
     });
   }
 
-  const doc = new jsPDF({ orientation: "landscape" });
+  const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: paper });
   const startY = drawKedinasanPdfHeader(doc, {
     settings,
-    title: `DAFTAR HADIR EKSTRAKURIKULER ${ex.name.toUpperCase()}`,
+    title: `DAFTAR HADIR & JURNAL LATIHAN EKSKUL ${ex.name.toUpperCase()}`,
     subtitle: `Tahun Ajaran ${settings?.academicYear || "-"} • Semester ${settings?.semester || "-"}`,
     metaLine: `Pelatih: ${ex.coach?.name || "-"} • Jadwal: ${ex.scheduleDay}, ${ex.scheduleTime}`,
   });
@@ -97,23 +99,42 @@ export async function GET(req: Request) {
     startY,
     theme: "grid",
     headStyles: { fillColor: [6, 95, 70], textColor: 255, fontStyle: "bold" },
-    head: [["No", "Nama Siswa", "Kelas", ...dates.map((d) => d.slice(5)), "Predikat", "TTD Siswa"]],
+    head: [["No", "Nama Siswa", "Kelas", ...dates.map((d) => d.slice(5)), "Predikat", "Paraf / TTD Siswa"]],
     body: rows.map((r) => [
       r.no,
       r.nama,
       r.kelas,
       ...r.statuses,
       r.predikat,
-      `${r.no}. ............`,
+      `${r.no}. ........................`,
     ]),
-    styles: { fontSize: 8.5 },
+    styles: { fontSize: 8.5, minCellHeight: 10, valign: "middle" },
   });
+
+  if (ex.sessions.length > 0) {
+    const nextY = ((doc as any).lastAutoTable?.finalY || 120) + 6;
+    autoTable(doc, {
+      startY: nextY,
+      theme: "grid",
+      headStyles: { fillColor: [15, 23, 42], textColor: 255, fontStyle: "bold" },
+      head: [["No", "Tanggal Latihan", "Materi / Jurnal Latihan", "Jenis Sesi", "Status Pelatih"]],
+      body: ex.sessions.map((s, idx) => [
+        idx + 1,
+        s.date,
+        s.topic || "-",
+        s.isAdditional ? "Tambahan" : "Rutin",
+        s.coachPresent ? "Hadir" : "Berhalangan",
+      ]),
+      styles: { fontSize: 8 },
+    });
+  }
 
   drawKedinasanPdfSignature(doc, {
     settings,
     signerRole: "Pelatih Ekstrakurikuler",
     signerName: ex.coach?.name || "-",
     signerNip: ex.coach?.nip,
+    ttdMode,
   });
 
   return new NextResponse(Buffer.from(doc.output("arraybuffer")), {

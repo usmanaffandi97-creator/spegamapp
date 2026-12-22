@@ -86,6 +86,11 @@ export default function GuruPage() {
   const [jFilterTo, setJFilterTo] = useState("");
 
   // Nilai & Sikap drafts
+  const [schedForm, setSchedForm] = useState({
+    teachingAssignmentId: "",
+    dayOfWeek: 1,
+    period: 1,
+  });
   const [topicTitle, setTopicTitle] = useState("");
   const [topicCat, setTopicCat] = useState("FORMATIF");
   const [topicApproach, setTopicApproach] = useState<"RUBRIK" | "INTERVAL" | "SKALA">("RUBRIK");
@@ -989,6 +994,14 @@ export default function GuruPage() {
                   <div>
                     <p className="font-semibold text-sm flex flex-wrap items-center gap-2">
                       {st.name}
+                      {st.isAbk && (
+                        <span
+                          title={st.specialSupportNote || "Siswa Berkebutuhan Khusus"}
+                          className="text-[10px] px-2 py-0.5 rounded-full bg-violet-100 text-violet-800 font-bold"
+                        >
+                          ABK
+                        </span>
+                      )}
                       {isLate && (
                         <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">
                           Terlambat di Gerbang
@@ -2639,6 +2652,127 @@ export default function GuruPage() {
               >
                 Tempel ke Tabel
               </button>
+            </div>
+          </div>
+
+          {/* Jadwal Mengajar Mingguan (Anti-Bentrok) */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-bold text-sm sm:text-base text-slate-900">
+                  Jadwal Mengajar Mingguan Saya (Anti-Bentrok)
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Opsional: isi slot hari &amp; jam pelajaran Anda. Sistem otomatis mencegah bentrok dengan mapel lain di kelas yang sama.
+                </p>
+              </div>
+            </div>
+            {(data.assignments || []).length > 0 && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const taId = schedForm.teachingAssignmentId || data.assignments[0].id;
+                  const res = await fetch("/api/guru", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      action: "SAVE_SCHEDULE",
+                      teachingAssignmentId: taId,
+                      dayOfWeek: schedForm.dayOfWeek,
+                      period: schedForm.period,
+                    }),
+                  });
+                  const d = await res.json();
+                  if (!res.ok) {
+                    showToast(d.error || "Jadwal bentrok / gagal disimpan.");
+                    return;
+                  }
+                  showToast("Slot jadwal mingguan disimpan!");
+                  await load();
+                }}
+                className="grid sm:grid-cols-4 gap-2 text-xs"
+              >
+                <select
+                  value={schedForm.teachingAssignmentId || data.assignments[0]?.id || ""}
+                  onChange={(e) =>
+                    setSchedForm({ ...schedForm, teachingAssignmentId: e.target.value })
+                  }
+                  className="border rounded-xl px-3 py-2 bg-white"
+                >
+                  {(data.assignments || []).map((a: any) => (
+                    <option key={a.id} value={a.id}>
+                      {a.classroom.name} — {a.subject.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={schedForm.dayOfWeek}
+                  onChange={(e) =>
+                    setSchedForm({ ...schedForm, dayOfWeek: Number(e.target.value) })
+                  }
+                  className="border rounded-xl px-3 py-2 bg-white"
+                >
+                  {["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"].map((day, idx) => (
+                    <option key={day} value={idx + 1}>
+                      {day}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={schedForm.period}
+                  onChange={(e) =>
+                    setSchedForm({ ...schedForm, period: Number(e.target.value) })
+                  }
+                  className="border rounded-xl px-3 py-2 bg-white"
+                >
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((p) => (
+                    <option key={p} value={p}>
+                      Jam ke-{p}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="submit"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl px-3 py-2"
+                >
+                  + Tambah Slot Jadwal
+                </button>
+              </form>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {(data.assignments || []).flatMap((a: any) =>
+                (a.weeklySchedules || []).map((ws: any) => {
+                  const dayLabel = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"][
+                    ws.dayOfWeek - 1
+                  ];
+                  return (
+                    <div
+                      key={ws.id}
+                      className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs flex items-center gap-2"
+                    >
+                      <span>
+                        <b>{dayLabel}</b> JP {ws.period} • {a.classroom.name} ({a.subject.name})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await fetch("/api/guru", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ action: "DELETE_SCHEDULE", scheduleId: ws.id }),
+                          });
+                          showToast("Slot jadwal dihapus.");
+                          await load();
+                        }}
+                        className="text-rose-600 font-bold"
+                        title="Hapus slot"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
         </div>

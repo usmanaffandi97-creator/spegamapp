@@ -705,6 +705,30 @@ export default function KoordinatorPage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
+                  <select
+                    value={ex.coachId || ""}
+                    onChange={async (e) => {
+                      await fetch("/api/koordinator", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          action: "ASSIGN_COACH",
+                          extracurricularId: ex.id,
+                          coachId: e.target.value,
+                        }),
+                      });
+                      showToast(`Pelatih ${ex.name} diperbarui.`);
+                      await load();
+                    }}
+                    className="text-xs bg-white border rounded-xl px-2.5 py-1"
+                  >
+                    <option value="">-- Tunjuk Pelatih --</option>
+                    {(data.coaches || []).map((c: any) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} {String(c.nip || "").startsWith("EXT-") ? "[Pelatih Luar]" : ""}
+                      </option>
+                    ))}
+                  </select>
                   <span className="text-xs font-bold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">
                     {ex.sessions.length} Sesi
                   </span>
@@ -733,6 +757,59 @@ export default function KoordinatorPage() {
                 </div>
               </div>
             ))}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const formEl = e.currentTarget;
+                const fd = new FormData(formEl);
+                const res = await fetch("/api/koordinator", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    action: "CREATE_EXTERNAL_COACH",
+                    name: fd.get("coachName"),
+                    username: fd.get("coachUsername"),
+                    extracurricularId: fd.get("extracurricularId"),
+                  }),
+                });
+                const d = await res.json();
+                if (!res.ok) {
+                  showToast(d.error || "Gagal menambah pelatih luar");
+                  return;
+                }
+                formEl.reset();
+                showToast("Pelatih luar berhasil dibuat (sandi awal: 123456)!");
+                await load();
+              }}
+              className="p-4 rounded-2xl bg-sky-50 border border-sky-200 grid sm:grid-cols-4 gap-2 text-xs"
+            >
+              <input
+                name="coachName"
+                required
+                placeholder="Nama Pelatih Luar (Non-Pegawai)"
+                className="border rounded-xl px-3 py-2 bg-white"
+              />
+              <input
+                name="coachUsername"
+                required
+                placeholder="Username Login (cth: pelatih_silat)"
+                className="border rounded-xl px-3 py-2 bg-white"
+              />
+              <select name="extracurricularId" className="border rounded-xl px-3 py-2 bg-white">
+                <option value="">-- Tugaskan Ekskul --</option>
+                {data.ekskuls.map((ex: any) => (
+                  <option key={ex.id} value={ex.id}>
+                    {ex.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="submit"
+                className="bg-sky-700 text-white font-bold rounded-xl px-3 py-2"
+              >
+                + Tambah Pelatih Luar
+              </button>
+            </form>
           </div>
         </div>
       )}

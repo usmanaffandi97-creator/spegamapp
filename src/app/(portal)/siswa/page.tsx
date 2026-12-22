@@ -134,11 +134,16 @@ export default function SiswaPage() {
 
   async function leaveEkskul(extracurricularId: string) {
     if (!confirm("Yakin ingin keluar atau membatalkan antrean ekskul ini?")) return;
-    await fetch("/api/siswa", {
+    const res = await fetch("/api/siswa", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "LEAVE_EKSKUL", extracurricularId }),
     });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showToast(d.error || "Gagal keluar dari ekskul.", "err");
+      return;
+    }
     showToast("Status keanggotaan ekskul diperbarui.");
     await load();
   }
@@ -1137,32 +1142,67 @@ export default function SiswaPage() {
               )}
             </div>
 
-            {/* Kartu Penghargaan Prestasi */}
-            <div className="bg-white rounded-3xl border border-slate-200 p-5 shadow-sm">
-              <h3 className="font-bold text-base flex items-center gap-2 mb-3">
-                <Sparkles className="h-4 w-4 text-amber-500" /> Kartu Penghargaan Prestasi
-              </h3>
-              {student.achievementLinks.filter((l: any) => l.achievement.approvalStatus === "APPROVED")
-                .length === 0 ? (
-                <p className="text-xs text-slate-400">Belum ada catatan prestasi kejuaraan.</p>
-              ) : (
-                <div className="space-y-2">
-                  {student.achievementLinks
-                    .filter((l: any) => l.achievement.approvalStatus === "APPROVED")
-                    .map((l: any) => (
+            {/* Kartu Penghargaan Prestasi & Dispensasi Lomba */}
+            <div className="bg-white rounded-3xl border border-slate-200 p-5 shadow-sm space-y-4">
+              <div>
+                <h3 className="font-bold text-base flex items-center gap-2 mb-3">
+                  <Sparkles className="h-4 w-4 text-amber-500" /> Kartu Penghargaan Prestasi
+                </h3>
+                {(data.ekskulAchievements || student.achievementLinks.filter((l: any) => l.achievement.approvalStatus === "APPROVED").map((l: any) => l.achievement))
+                  .length === 0 ? (
+                  <p className="text-xs text-slate-400">Belum ada catatan prestasi kejuaraan.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {(data.ekskulAchievements || []).map((ach: any) => (
                       <div
-                        key={l.id}
+                        key={ach.id}
                         className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-sm"
                       >
-                        <p className="font-bold text-amber-950">
-                          {l.achievement.rank} — {l.achievement.title}
+                        <p className="font-bold text-amber-900">
+                          {ach.title} ({ach.rank})
                         </p>
-                        <p className="text-xs text-amber-800">
-                          Tingkat {l.achievement.level} • {l.achievement.extracurricular.name} (
-                          {l.achievement.date})
+                        <p className="text-xs text-amber-700">
+                          {ach.extracurricular?.name} • Tingkat {ach.level} • {ach.date}
                         </p>
                       </div>
                     ))}
+                  </div>
+                )}
+              </div>
+
+              {(data.ekskulDispensations || []).length > 0 && (
+                <div className="pt-3 border-t border-slate-100 space-y-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Status Dispensasi Lomba
+                  </p>
+                  {data.ekskulDispensations.map((disp: any) => (
+                    <div
+                      key={disp.id}
+                      className="p-2.5 rounded-xl bg-slate-50 border flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div>
+                        <p className="font-bold text-slate-900">{disp.eventName}</p>
+                        <p className="text-slate-500">
+                          {disp.extracurricular?.name} • {disp.startDate} s.d. {disp.endDate}
+                        </p>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full font-bold ${
+                          disp.status === "APPROVED"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : disp.status === "REJECTED"
+                            ? "bg-rose-100 text-rose-800"
+                            : "bg-amber-100 text-amber-800"
+                        }`}
+                      >
+                        {disp.status === "APPROVED"
+                          ? "Disetujui ✓"
+                          : disp.status === "REJECTED"
+                          ? "Ditolak"
+                          : "Menunggu"}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>

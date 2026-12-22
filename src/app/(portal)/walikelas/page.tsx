@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
+import { QrCodeImage } from "@/components/QrCodeImage";
 import { downloadRaporDigitalPdf, formatWaNumber } from "@/lib/raporPdf";
 
 const HOMEROOM_NOTE_CHIPS = [
@@ -44,6 +45,9 @@ export default function WaliKelasPage() {
   >("all");
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
   const [noteMap, setNoteMap] = useState<Record<string, string>>({});
+  const [abkDraft, setAbkDraft] = useState<Record<string, boolean>>({});
+  const [supportDraft, setSupportDraft] = useState<Record<string, string>>({});
+  const [qrPrintStudent, setQrPrintStudent] = useState<any>(null);
   const [savingId, setSavingId] = useState<string>("");
   const [toast, setToast] = useState("");
   const [modal, setModal] = useState<{ type: string; student?: any }>({ type: "" });
@@ -759,6 +763,13 @@ export default function WaliKelasPage() {
                   </button>
                   <button
                     type="button"
+                    onClick={() => setQrPrintStudent({ ...st, className: selectedClassName })}
+                    className="bg-white border border-slate-300 text-slate-800 text-xs font-semibold px-3 py-2 rounded-xl"
+                  >
+                    Cetak Kartu QR
+                  </button>
+                  <button
+                    type="button"
                     onClick={async () => {
                       if (!confirm(`Reset Password & PIN untuk ${st.name}?`)) return;
                       const res = await fetch("/api/walikelas", {
@@ -808,6 +819,11 @@ export default function WaliKelasPage() {
                               Kehadiran: <b>{exHadir}/{exAtt.length}</b> ({pct}%)
                               {exAlpa > 0 ? ` • Alpa: ${exAlpa}` : ""}
                             </p>
+                            {exAlpa >= 3 && (
+                              <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">
+                                ⚠️ Sering Alpa Ekskul ({exAlpa}x)
+                              </span>
+                            )}
                             {exAtt.length > 0 && (
                               <div className="flex flex-wrap gap-1">
                                 {exAtt.slice(0, 10).map((ea: any) => {
@@ -844,6 +860,58 @@ export default function WaliKelasPage() {
                       })}
                     </div>
                   )}
+                </div>
+
+                {/* Status ABK & Catatan Pendampingan Khusus */}
+                <div className="space-y-2 p-4 rounded-2xl bg-violet-50/50 border border-violet-200 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="font-bold text-violet-900">
+                      Status ABK &amp; Pendampingan Khusus (Internal Guru/BK/Wali)
+                    </label>
+                    <label className="flex items-center gap-1.5 font-bold text-violet-900 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={abkDraft[st.id] ?? Boolean(st.isAbk)}
+                        onChange={(e) => setAbkDraft({ ...abkDraft, [st.id]: e.target.checked })}
+                      />
+                      Tandai Siswa ABK
+                    </label>
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={supportDraft[st.id] ?? st.specialSupportNote ?? ""}
+                      onChange={(e) =>
+                        setSupportDraft({ ...supportDraft, [st.id]: e.target.value })
+                      }
+                      placeholder="Catatan kondisi khusus / pendampingan belajar atau keluarga..."
+                      className="border border-violet-200 rounded-xl px-3 py-2 text-xs bg-white flex-1"
+                    />
+                    <button
+                      type="button"
+                      disabled={savingId === `abk-${st.id}`}
+                      onClick={async () => {
+                        setSavingId(`abk-${st.id}`);
+                        await fetch("/api/walikelas", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            action: "UPDATE_STUDENT_SPECIAL",
+                            studentId: st.id,
+                            isAbk: abkDraft[st.id] ?? Boolean(st.isAbk),
+                            specialSupportNote:
+                              supportDraft[st.id] ?? st.specialSupportNote ?? "",
+                          }),
+                        });
+                        setSavingId("");
+                        showToast(`Info pendampingan khusus ${st.name} diperbarui!`);
+                        await load();
+                      }}
+                      className="bg-violet-700 hover:bg-violet-800 disabled:opacity-50 text-white text-xs font-bold px-4 py-2 rounded-xl shrink-0"
+                    >
+                      Simpan Status ABK
+                    </button>
+                  </div>
                 </div>
 
                 {/* Catatan Perkembangan Siswa */}
@@ -1158,6 +1226,39 @@ export default function WaliKelasPage() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {qrPrintStudent && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-sm w-full p-6 space-y-4 text-center">
+            <div className="border-2 border-dashed border-slate-300 rounded-2xl p-4 flex flex-col items-center gap-2 bg-white">
+              <p className="text-[11px] font-bold text-emerald-700 uppercase">
+                {data.settings?.schoolName || "SMP Negeri 35 Semarang"}
+              </p>
+              <QrCodeImage value={qrPrintStudent.qrToken} size={140} alt={qrPrintStudent.name} />
+              <p className="font-bold text-sm text-slate-900">{qrPrintStudent.name}</p>
+              <p className="text-xs text-slate-500">
+                NIS {qrPrintStudent.nis} • Kelas {qrPrintStudent.className}
+              </p>
+            </div>
+            <div className="flex gap-2 print:hidden">
+              <button
+                type="button"
+                onClick={() => setQrPrintStudent(null)}
+                className="flex-1 bg-slate-100 py-2 rounded-xl text-xs font-bold"
+              >
+                Tutup
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="flex-1 bg-slate-900 text-white py-2 rounded-xl text-xs font-bold"
+              >
+                Cetak Kartu QR
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
