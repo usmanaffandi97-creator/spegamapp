@@ -35,6 +35,8 @@ export default function AdminPage() {
   );
   const [toast, setToast] = useState("");
   const [settingsForm, setSettingsForm] = useState<any>({});
+  const [holidayInput, setHolidayInput] = useState({ date: "", label: "" });
+  const [syncingHolidays, setSyncingHolidays] = useState(false);
   const [studentSearch, setStudentSearch] = useState("");
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [bulkClassId, setBulkClassId] = useState("");
@@ -444,6 +446,137 @@ export default function AdminPage() {
                 </div>
               ))}
             </div>
+
+            {(() => {
+              let holidayList: { date: string; label: string }[] = [];
+              try {
+                const parsed = JSON.parse(settingsForm.globalHolidays || "[]");
+                if (Array.isArray(parsed)) {
+                  holidayList = parsed
+                    .map((h: any) =>
+                      typeof h === "string"
+                        ? { date: h, label: "Hari Libur" }
+                        : { date: String(h?.date || ""), label: String(h?.label || "Hari Libur") }
+                    )
+                    .filter((h) => h.date)
+                    .sort((a, b) => a.date.localeCompare(b.date));
+                }
+              } catch {}
+
+              const updateHolidays = (next: { date: string; label: string }[]) => {
+                setSettingsForm({
+                  ...settingsForm,
+                  globalHolidays: JSON.stringify(
+                    next.sort((a, b) => a.date.localeCompare(b.date))
+                  ),
+                });
+              };
+
+              return (
+                <div className="p-4 rounded-2xl bg-slate-50 border space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="font-bold text-slate-800 text-sm">
+                        Hari Libur Nasional &amp; Sekolah (Blokir Presensi)
+                      </h4>
+                      <p className="text-xs text-slate-500">
+                        Tanggal pada daftar ini otomatis memblokir presensi KBM &amp; Ekskul.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={syncingHolidays}
+                      onClick={async () => {
+                        setSyncingHolidays(true);
+                        try {
+                          const res = await fetch("/api/admin", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ action: "SYNC_GOOGLE_HOLIDAYS" }),
+                          });
+                          const json = await res.json();
+                          if (res.ok && json.holidays) {
+                            setSettingsForm((p: any) => ({
+                              ...p,
+                              globalHolidays: JSON.stringify(json.holidays),
+                            }));
+                            setToast(
+                              `Sinkronisasi Google Calendar berhasil (${json.addedCount} libur baru ditambahkan).`
+                            );
+                          } else {
+                            setToast(json.error || "Gagal sinkron Google Calendar");
+                          }
+                        } finally {
+                          setSyncingHolidays(false);
+                        }
+                      }}
+                      className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold px-3.5 py-2 rounded-xl text-xs"
+                    >
+                      {syncingHolidays ? "Menyinkronkan..." : "📅 Sinkron Libur Nasional (Google Calendar)"}
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2 items-center">
+                    <input
+                      type="date"
+                      value={holidayInput.date}
+                      onChange={(e) => setHolidayInput({ ...holidayInput, date: e.target.value })}
+                      className="border rounded-xl px-3 py-1.5 text-xs bg-white"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Keterangan libur (mis. Libur Semester)"
+                      value={holidayInput.label}
+                      onChange={(e) => setHolidayInput({ ...holidayInput, label: e.target.value })}
+                      className="border rounded-xl px-3 py-1.5 text-xs bg-white flex-1 min-w-[180px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!holidayInput.date) return;
+                        const filtered = holidayList.filter((h) => h.date !== holidayInput.date);
+                        updateHolidays([
+                          ...filtered,
+                          { date: holidayInput.date, label: holidayInput.label.trim() || "Libur Sekolah" },
+                        ]);
+                        setHolidayInput({ date: "", label: "" });
+                      }}
+                      className="bg-slate-800 text-white font-bold px-3.5 py-1.5 rounded-xl text-xs"
+                    >
+                      + Tambah Libur
+                    </button>
+                  </div>
+
+                  {holidayList.length > 0 ? (
+                    <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
+                      {holidayList.map((h) => (
+                        <div
+                          key={h.date}
+                          className="flex items-center justify-between gap-2 bg-white border rounded-xl px-3 py-1.5 text-xs"
+                        >
+                          <span>
+                            <strong className="font-mono text-slate-800">{h.date}</strong> — {h.label}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => updateHolidays(holidayList.filter((x) => x.date !== h.date))}
+                            className="text-rose-600 font-bold hover:underline shrink-0"
+                          >
+                            Hapus
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-400 italic">Belum ada tanggal libur tercatat.</p>
+                  )}
+                  <p className="text-[11px] text-amber-700">
+                    Catatan: Setelah menambah atau menghapus libur manual, klik{" "}
+                    <strong>Simpan Profil &amp; Pengaturan</strong> di bawah.
+                  </p>
+                </div>
+              );
+            })()}
 
             <button
               type="submit"

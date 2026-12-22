@@ -4,7 +4,7 @@ import { prisma } from "./prisma";
 
 export const SESSION_COOKIE_NAME = "school_app_session";
 const SECRET = process.env.SESSION_SECRET || "smp-terpadu-free-secret-key-2026";
-export const INACTIVITY_LIMIT_MS = 30 * 60 * 1000; // 30 menit
+export const INACTIVITY_LIMIT_MS = 4 * 60 * 60 * 1000; // 4 jam
 
 export interface SessionData {
   userId: string;

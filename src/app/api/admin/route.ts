@@ -182,6 +182,71 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, settings: updated });
   }
 
+  if (body.action === "SYNC_GOOGLE_HOLIDAYS") {
+    try {
+      const icsRes = await fetch(
+        "https://calendar.google.com/calendar/ical/id.indonesian%23holiday%40group.v.calendar.google.com/public/basic.ics",
+        { cache: "no-store", signal: AbortSignal.timeout(10000) }
+      );
+      if (!icsRes.ok) {
+        return NextResponse.json({ error: "Gagal mengambil kalender Google" }, { status: 502 });
+      }
+      const rawIcs = (await icsRes.text()).replace(/\r?\n[ \t]/g, "");
+      const events = rawIcs.split("BEGIN:VEVENT").slice(1);
+      const cy = new Date().getFullYear();
+      const validYears = new Set([String(cy), String(cy + 1)]);
+
+      const googleHolidays: { date: string; label: string }[] = [];
+      for (const ev of events) {
+        const dtMatch = ev.match(/DTSTART[^:]*:(\d{4})(\d{2})(\d{2})/);
+        const sumMatch = ev.match(/SUMMARY:([^\r\n]+)/);
+        if (!dtMatch || !sumMatch) continue;
+        const year = dtMatch[1];
+        if (!validYears.has(year)) continue;
+        const dateStr = `${year}-${dtMatch[2]}-${dtMatch[3]}`;
+        const label = sumMatch[1].replace(/\\,/g, ",").replace(/\\n/g, " ").trim();
+        googleHolidays.push({ date: dateStr, label });
+      }
+
+      const currentSettings = await prisma.schoolSettings.findUnique({ where: { id: "default" } });
+      let existing: { date: string; label: string }[] = [];
+      try {
+        const parsed = JSON.parse(currentSettings?.globalHolidays || "[]");
+        if (Array.isArray(parsed)) {
+          existing = parsed
+            .map((h: any) =>
+              typeof h === "string"
+                ? { date: h, label: "Hari Libur" }
+                : { date: String(h?.date || ""), label: String(h?.label || "Hari Libur") }
+            )
+            .filter((h) => h.date);
+        }
+      } catch {}
+
+      const byDate = new Map<string, { date: string; label: string }>();
+      for (const h of existing) byDate.set(h.date, h);
+      let addedCount = 0;
+      for (const h of googleHolidays) {
+        if (!byDate.has(h.date)) addedCount++;
+        byDate.set(h.date, h);
+      }
+
+      const merged = Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
+      await prisma.schoolSettings.upsert({
+        where: { id: "default" },
+        update: { globalHolidays: JSON.stringify(merged) },
+        create: { id: "default", globalHolidays: JSON.stringify(merged) },
+      });
+
+      return NextResponse.json({ ok: true, holidays: merged, addedCount });
+    } catch {
+      return NextResponse.json(
+        { error: "Gagal terhubung ke Google Calendar. Coba lagi nanti." },
+        { status: 500 }
+      );
+    }
+  }
+
   if (body.action === "CREATE_STUDENT") {
     const qrToken = `QR-${body.nis}-${Date.now().toString().slice(-4)}`;
     const user = await prisma.user.create({

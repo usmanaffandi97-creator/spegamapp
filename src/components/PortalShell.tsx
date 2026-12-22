@@ -192,7 +192,7 @@ function PortalShellInner({ user, settings, children }: PortalShellProps) {
       timer = setTimeout(async () => {
         await fetch("/api/auth/logout", { method: "POST" });
         window.location.href = "/";
-      }, 30 * 60 * 1000);
+      }, 4 * 60 * 60 * 1000);
     };
     const events = ["mousedown", "keydown", "touchstart", "scroll"];
     events.forEach((ev) => window.addEventListener(ev, reset, { passive: true }));
