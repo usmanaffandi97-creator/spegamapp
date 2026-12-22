@@ -160,6 +160,20 @@ export default function WaliKelasPage() {
       {/* TAB BERANDA WALI KELAS */}
       {tab === "beranda" && (
         <div className="space-y-4">
+          {(data.announcements || []).length > 0 && (
+            <div className="bg-white rounded-2xl border border-amber-200 p-5 shadow-sm space-y-2.5">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-amber-800 flex items-center gap-1.5">
+                <Megaphone className="h-4 w-4 text-amber-500" /> Pengumuman Sekolah Terbaru
+              </h3>
+              {(data.announcements || []).map((a: any) => (
+                <div key={a.id} className="p-3 rounded-xl bg-amber-50/50 border border-amber-100 text-xs">
+                  <p className="font-bold text-sm text-slate-900">{a.title}</p>
+                  <p className="text-slate-600 mt-0.5">{a.content}</p>
+                </div>
+              ))}
+            </div>
+          )}
+
           {(data.classrooms || []).map((cls: any) => {
             const allStudents = cls.students || [];
             const unvalidatedStudents = allStudents.filter(
@@ -365,20 +379,6 @@ export default function WaliKelasPage() {
               </div>
             );
           })}
-
-          {(data.announcements || []).length > 0 && (
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-2.5">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                <Megaphone className="h-4 w-4 text-amber-500" /> Pengumuman Sekolah Terbaru
-              </h3>
-              {(data.announcements || []).map((a: any) => (
-                <div key={a.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-                  <p className="font-bold text-sm text-slate-900">{a.title}</p>
-                  <p className="text-slate-600 mt-0.5">{a.content}</p>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
       )}
 
@@ -776,6 +776,74 @@ export default function WaliKelasPage() {
                   >
                     <KeyRound className="h-3.5 w-3.5" /> Reset Sandi Siswa
                   </button>
+                </div>
+
+                {/* Keaktifan Ekstrakurikuler (Mendukung >1 Ekskul) */}
+                <div className="space-y-2 p-4 rounded-2xl bg-emerald-50/40 border border-emerald-200 text-xs">
+                  <p className="font-bold text-slate-800 flex items-center gap-1.5">
+                    <Award className="h-3.5 w-3.5 text-emerald-600" />
+                    Keaktifan Ekstrakurikuler ({(st.ekskulMembers || []).length} ekskul diikuti)
+                  </p>
+                  {(st.ekskulMembers || []).length === 0 ? (
+                    <p className="text-slate-500">Siswa belum terdaftar di ekstrakurikuler mana pun.</p>
+                  ) : (
+                    <div className="grid sm:grid-cols-2 gap-2">
+                      {st.ekskulMembers.map((m: any) => {
+                        const exAtt = (st.ekskulAttendance || [])
+                          .filter((ea: any) => ea.extracurricularId === m.extracurricularId)
+                          .slice()
+                          .sort((a: any, b: any) => String(b.date).localeCompare(String(a.date)));
+                        const exHadir = exAtt.filter((ea: any) => ea.status === "HADIR").length;
+                        const exAlpa = exAtt.filter((ea: any) => ea.status === "ALPA").length;
+                        const pct = exAtt.length > 0 ? Math.round((exHadir / exAtt.length) * 100) : 100;
+                        return (
+                          <div key={m.id} className="p-2.5 rounded-xl bg-white border border-emerald-200 space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-slate-900">{m.extracurricular.name}</span>
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
+                                {m.finalPredicate || "Belum dinilai"}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-600">
+                              Kehadiran: <b>{exHadir}/{exAtt.length}</b> ({pct}%)
+                              {exAlpa > 0 ? ` • Alpa: ${exAlpa}` : ""}
+                            </p>
+                            {exAtt.length > 0 && (
+                              <div className="flex flex-wrap gap-1">
+                                {exAtt.slice(0, 10).map((ea: any) => {
+                                  const shortCode =
+                                    ea.status === "HADIR"
+                                      ? "H"
+                                      : ea.status === "SAKIT"
+                                      ? "S"
+                                      : ea.status === "IZIN"
+                                      ? "I"
+                                      : "A";
+                                  const clsBadge =
+                                    ea.status === "HADIR"
+                                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                                      : ea.status === "ALPA"
+                                      ? "bg-rose-50 text-rose-800 border-rose-200"
+                                      : ea.status === "SAKIT"
+                                      ? "bg-sky-50 text-sky-800 border-sky-200"
+                                      : "bg-amber-50 text-amber-800 border-amber-200";
+                                  return (
+                                    <span
+                                      key={ea.id}
+                                      title={`${ea.date}: ${ea.status}`}
+                                      className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold ${clsBadge}`}
+                                    >
+                                      {String(ea.date).slice(5)} {shortCode}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 {/* Catatan Perkembangan Siswa */}
