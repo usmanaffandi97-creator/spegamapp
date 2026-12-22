@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { getEkskulPredicateSuggestion } from "@/lib/constants";
 import { todayWib } from "@/lib/date";
+import { promoteNextWaitingList } from "@/lib/ekskul";
 
 export async function GET(req: Request) {
   const session = await getSession();
@@ -131,6 +132,28 @@ export async function POST(req: Request) {
       records: { studentId: string; status: string; note?: string }[];
     };
 
+    const ownedEkskul = await prisma.extracurricular.findUnique({
+      where: { id: extracurricularId },
+    });
+    if (!ownedEkskul || ownedEkskul.coachId !== session.user.teacher.id) {
+      return NextResponse.json({ error: "Anda bukan pelatih ekskul ini." }, { status: 403 });
+    }
+
+    const settings = await prisma.schoolSettings.findUnique({ where: { id: "default" } });
+    try {
+      const parsed = JSON.parse(settings?.globalHolidays || "[]");
+      if (Array.isArray(parsed)) {
+        const hit = parsed.find((h: any) => (typeof h === "string" ? h === date : h?.date === date));
+        if (hit) {
+          const label = typeof hit === "string" ? "Hari Libur" : hit?.label || "Hari Libur";
+          return NextResponse.json(
+            { error: `Tanggal ${date} tercatat sebagai ${label}. Presensi latihan ditutup.` },
+            { status: 400 }
+          );
+        }
+      }
+    } catch {}
+
     const diffMs =
       new Date(`${today}T00:00:00Z`).getTime() - new Date(`${date}T00:00:00Z`).getTime();
     const diffD = Math.round(diffMs / 86400000);
@@ -178,6 +201,43 @@ export async function POST(req: Request) {
   }
 
   if (body.action === "PROCESS_QUEUE") {
+    const existingMember = await prisma.extracurricularMember.findUnique({
+      where: { id: body.memberId },
+      include: {
+        student: true,
+        extracurricular: { include: { members: { where: { status: "AKTIF" } } } },
+      },
+    });
+    if (!existingMember || existingMember.extracurricular.coachId !== session.user.teacher.id) {
+      return NextResponse.json({ error: "Anda bukan pelatih ekskul ini." }, { status: 403 });
+    }
+
+    if (body.approve) {
+      if (existingMember.extracurricular.members.length >= existingMember.extracurricular.maxQuota) {
+        return NextResponse.json(
+          { error: `Kuota ${existingMember.extracurricular.name} (${existingMember.extracurricular.maxQuota}) sudah penuh.` },
+          { status: 400 }
+        );
+      }
+      if (!existingMember.extracurricular.isMandatory) {
+        const settings = await prisma.schoolSettings.findUnique({ where: { id: "default" } });
+        const maxChoice = settings?.maxEkskulChoice ?? 2;
+        const activeElectives = await prisma.extracurricularMember.count({
+          where: {
+            studentId: existingMember.studentId,
+            status: "AKTIF",
+            extracurricular: { isMandatory: false },
+          },
+        });
+        if (activeElectives >= maxChoice) {
+          return NextResponse.json(
+            { error: `${existingMember.student.name} sudah mencapai batas ${maxChoice} ekskul pilihan aktif.` },
+            { status: 400 }
+          );
+        }
+      }
+    }
+
     const member = await prisma.extracurricularMember.update({
       where: { id: body.memberId },
       data: {
@@ -204,14 +264,26 @@ export async function POST(req: Request) {
   }
 
   if (body.action === "REMOVE_MEMBER") {
+    const target = await prisma.extracurricularMember.findUnique({
+      where: { id: body.memberId },
+      include: { extracurricular: true },
+    });
+    if (!target || target.extracurricular.coachId !== session.user.teacher.id) {
+      return NextResponse.json({ error: "Anda bukan pelatih ekskul ini." }, { status: 403 });
+    }
     await prisma.extracurricularMember.update({
       where: { id: body.memberId },
       data: { status: "KELUAR", removedReason: body.reason || "Tidak aktif latihan" },
     });
+    await promoteNextWaitingList(target.extracurricularId, today);
     return NextResponse.json({ ok: true });
   }
 
   if (body.action === "POST_INFO") {
+    const owned = await prisma.extracurricular.findUnique({ where: { id: body.extracurricularId } });
+    if (!owned || owned.coachId !== session.user.teacher.id) {
+      return NextResponse.json({ error: "Anda bukan pelatih ekskul ini." }, { status: 403 });
+    }
     const info = await prisma.extracurricularInfoBoard.create({
       data: {
         extracurricularId: body.extracurricularId,

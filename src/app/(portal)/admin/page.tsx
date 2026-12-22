@@ -1500,12 +1500,39 @@ export default function AdminPage() {
                 onChange={(e) => setNewEkskul({ ...newEkskul, name: e.target.value })}
                 className="border rounded-xl px-3 py-2"
               />
-              <input
-                placeholder="Hari (cth: Jumat)"
+              <select
                 value={newEkskul.scheduleDay}
                 onChange={(e) => setNewEkskul({ ...newEkskul, scheduleDay: e.target.value })}
-                className="border rounded-xl px-3 py-2"
-              />
+                className="border rounded-xl px-3 py-2 bg-white"
+              >
+                {["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"].map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+              <div className="col-span-2 flex items-center gap-2">
+                <label className="text-xs text-slate-600 font-semibold shrink-0">Jam Latihan:</label>
+                <input
+                  type="time"
+                  value={(newEkskul.scheduleTime.split("-")[0] || "15:00").trim()}
+                  onChange={(e) => {
+                    const end = (newEkskul.scheduleTime.split("-")[1] || "17:00").trim();
+                    setNewEkskul({ ...newEkskul, scheduleTime: `${e.target.value} - ${end}` });
+                  }}
+                  className="border rounded-xl px-2.5 py-1.5 text-xs bg-white flex-1"
+                />
+                <span className="text-xs text-slate-400">s/d</span>
+                <input
+                  type="time"
+                  value={(newEkskul.scheduleTime.split("-")[1] || "17:00").trim()}
+                  onChange={(e) => {
+                    const start = (newEkskul.scheduleTime.split("-")[0] || "15:00").trim();
+                    setNewEkskul({ ...newEkskul, scheduleTime: `${start} - ${e.target.value}` });
+                  }}
+                  className="border rounded-xl px-2.5 py-1.5 text-xs bg-white flex-1"
+                />
+              </div>
               <input
                 type="number"
                 placeholder="Kuota"

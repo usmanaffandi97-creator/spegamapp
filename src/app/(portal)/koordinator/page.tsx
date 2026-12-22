@@ -1110,26 +1110,46 @@ export default function KoordinatorPage() {
             className="bg-white rounded-3xl max-w-sm w-full p-6 space-y-3"
           >
             <h3 className="font-bold text-base">Ubah Jadwal — {schedModal.name}</h3>
-            <input
+            <select
               required
-              placeholder="Hari Latihan"
               value={schedModal.scheduleDay}
               onChange={(e) => {
                 setSchedConflict(null);
                 setSchedModal({ ...schedModal, scheduleDay: e.target.value });
               }}
-              className="w-full border rounded-xl px-3 py-2 text-sm"
-            />
-            <input
-              required
-              placeholder="Jam Latihan (misal 14:30 - 16:30)"
-              value={schedModal.scheduleTime}
-              onChange={(e) => {
-                setSchedConflict(null);
-                setSchedModal({ ...schedModal, scheduleTime: e.target.value });
-              }}
-              className="w-full border rounded-xl px-3 py-2 text-sm"
-            />
+              className="w-full border rounded-xl px-3 py-2 text-sm bg-white"
+            >
+              {["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"].map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+            <div className="flex items-center gap-2">
+              <input
+                type="time"
+                required
+                value={(String(schedModal.scheduleTime || "15:00 - 17:00").split("-")[0] || "15:00").trim().replace(".", ":")}
+                onChange={(e) => {
+                  setSchedConflict(null);
+                  const end = (String(schedModal.scheduleTime || "15:00 - 17:00").split("-")[1] || "17:00").trim().replace(".", ":");
+                  setSchedModal({ ...schedModal, scheduleTime: `${e.target.value} - ${end}` });
+                }}
+                className="flex-1 border rounded-xl px-3 py-2 text-sm bg-white"
+              />
+              <span className="text-xs text-slate-400">s/d</span>
+              <input
+                type="time"
+                required
+                value={(String(schedModal.scheduleTime || "15:00 - 17:00").split("-")[1] || "17:00").trim().replace(".", ":")}
+                onChange={(e) => {
+                  setSchedConflict(null);
+                  const start = (String(schedModal.scheduleTime || "15:00 - 17:00").split("-")[0] || "15:00").trim().replace(".", ":");
+                  setSchedModal({ ...schedModal, scheduleTime: `${start} - ${e.target.value}` });
+                }}
+                className="flex-1 border rounded-xl px-3 py-2 text-sm bg-white"
+              />
+            </div>
             <input
               required
               placeholder="Lokasi Latihan"

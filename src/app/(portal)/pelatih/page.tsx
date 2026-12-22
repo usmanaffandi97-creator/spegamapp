@@ -355,6 +355,25 @@ export default function PelatihPage() {
                 </div>
               </div>
 
+              {!isHoliday && activeMembers.length > 0 && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next: Record<string, string> = { ...attMap };
+                      activeMembers.forEach((m: any) => {
+                        next[m.studentId] = "HADIR";
+                      });
+                      setAttMap(next);
+                      showToast("Semua anggota ditandai HADIR.");
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-xs hover:bg-emerald-100"
+                  >
+                    ✓ Tandai Semua Hadir
+                  </button>
+                </div>
+              )}
+
               <div className="divide-y divide-slate-100">
                 {filteredMembers.map((m: any) => {
                   const pctColor =
@@ -456,6 +475,32 @@ export default function PelatihPage() {
           >
             Simpan Absensi Latihan
           </button>
+
+          {(active.sessions || []).length > 0 && (
+            <div className="pt-4 border-t border-slate-100 space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Riwayat Sesi &amp; Materi Latihan
+              </p>
+              <div className="grid sm:grid-cols-2 gap-2">
+                {active.sessions.slice(0, 8).map((s: any) => (
+                  <div
+                    key={s.id}
+                    className="p-2.5 rounded-xl bg-slate-50 border text-xs flex items-center justify-between gap-2"
+                  >
+                    <div>
+                      <p className="font-bold text-slate-800">{s.topic || "Latihan Rutin"}</p>
+                      <p className="text-[11px] text-slate-500">
+                        {s.date}
+                        {s.isAdditional ? " • Tambahan" : ""}
+                        {s.isHoliday ? " • Libur" : ""}
+                        {s.recordedByCoordinator ? " • Diisi Koordinator" : ""}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

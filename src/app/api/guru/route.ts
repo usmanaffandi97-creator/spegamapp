@@ -113,6 +113,26 @@ export async function GET(req: Request) {
     globalHolidays = [];
   }
 
+  const approvedDispensations = await prisma.dispensasiLomba.findMany({
+    where: {
+      status: "APPROVED",
+      startDate: { lte: date },
+      endDate: { gte: date },
+    },
+    include: { extracurricular: { select: { name: true } } },
+  });
+  const dispensasiMap: Record<string, string> = {};
+  for (const d of approvedDispensations) {
+    try {
+      const ids: string[] = JSON.parse(d.studentIds || "[]");
+      for (const sid of ids) {
+        if (!dispensasiMap[sid]) {
+          dispensasiMap[sid] = `${d.eventName} (${d.extracurricular.name})`;
+        }
+      }
+    } catch {}
+  }
+
   return NextResponse.json({
     assignments,
     substitutePool,
@@ -121,6 +141,7 @@ export async function GET(req: Request) {
     classrooms,
     gateLateStudentIds: gateLateViolations.map((v) => v.studentId),
     priorExcusedMap,
+    dispensasiMap,
     globalHolidays,
     announcements,
     todayWib: todayWib(),

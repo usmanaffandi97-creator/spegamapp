@@ -3,25 +3,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { daysAgoWib, todayWib } from "@/lib/date";
-
-function parseTimeRange(str: string): [number, number] | null {
-  const matches = str.match(/(\d{1,2})[:.](\d{2})/g);
-  if (!matches || matches.length < 2) return null;
-  const toMin = (s: string) => {
-    const [h, m] = s.replace(".", ":").split(":").map(Number);
-    return h * 60 + m;
-  };
-  return [toMin(matches[0]), toMin(matches[1])];
-}
-
-function timesOverlap(a: string, b: string): boolean {
-  const ra = parseTimeRange(a);
-  const rb = parseTimeRange(b);
-  if (!ra || !rb) {
-    return a.trim().toLowerCase() === b.trim().toLowerCase();
-  }
-  return ra[0] < rb[1] && rb[0] < ra[1];
-}
+import { promoteNextWaitingList, timesOverlap } from "@/lib/ekskul";
 
 export async function GET() {
   const session = await getSession();
@@ -227,6 +209,48 @@ export async function POST(req: Request) {
   }
 
   if (body.action === "MOVE_OR_ASSIGN_STUDENT") {
+    const targetEx = await prisma.extracurricular.findUnique({
+      where: { id: body.extracurricularId },
+    });
+    if (!targetEx) {
+      return NextResponse.json({ error: "Ekskul tujuan tidak ditemukan." }, { status: 404 });
+    }
+    const existingActive = await prisma.extracurricularMember.findMany({
+      where: {
+        studentId: body.studentId,
+        status: "AKTIF",
+        extracurricularId: {
+          notIn: [body.extracurricularId, ...(body.fromExtracurricularId ? [body.fromExtracurricularId] : [])],
+        },
+      },
+      include: { extracurricular: true },
+    });
+    const conflict = existingActive.find(
+      (m) =>
+        m.extracurricular.scheduleDay.trim().toLowerCase() ===
+          targetEx.scheduleDay.trim().toLowerCase() &&
+        timesOverlap(m.extracurricular.scheduleTime, targetEx.scheduleTime)
+    );
+    if (conflict) {
+      return NextResponse.json(
+        {
+          error: `Jadwal bentrok dengan ${conflict.extracurricular.name} (${conflict.extracurricular.scheduleDay}, ${conflict.extracurricular.scheduleTime}).`,
+        },
+        { status: 400 }
+      );
+    }
+
+    if (body.fromExtracurricularId) {
+      await prisma.extracurricularMember.updateMany({
+        where: {
+          extracurricularId: body.fromExtracurricularId,
+          studentId: body.studentId,
+        },
+        data: { status: "KELUAR", removedReason: "Dipindahkan Koordinator" },
+      });
+      await promoteNextWaitingList(body.fromExtracurricularId, todayWib());
+    }
+
     await prisma.extracurricularMember.upsert({
       where: {
         extracurricularId_studentId: {
@@ -234,7 +258,7 @@ export async function POST(req: Request) {
           studentId: body.studentId,
         },
       },
-      update: { status: "AKTIF", joinedAt: todayWib() },
+      update: { status: "AKTIF", joinedAt: todayWib(), rejectionReason: null },
       create: {
         extracurricularId: body.extracurricularId,
         studentId: body.studentId,
@@ -246,10 +270,11 @@ export async function POST(req: Request) {
   }
 
   if (body.action === "DEACTIVATE_MEMBER") {
-    await prisma.extracurricularMember.update({
+    const updated = await prisma.extracurricularMember.update({
       where: { id: body.memberId },
       data: { status: "KELUAR", removedReason: body.reason || "Dinonaktifkan Koordinator" },
     });
+    await promoteNextWaitingList(updated.extracurricularId, todayWib());
     return NextResponse.json({ ok: true });
   }
 

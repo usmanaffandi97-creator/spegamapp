@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { HABIT_7_ITEMS } from "@/lib/constants";
 import { nowIsoWib, todayWib } from "@/lib/date";
+import { promoteNextWaitingList, timesOverlap } from "@/lib/ekskul";
 
 function diffDays(dateStrA: string, dateStrB: string): number {
   const a = new Date(dateStrA + "T00:00:00Z").getTime();
@@ -472,11 +473,12 @@ export async function POST(req: Request) {
       include: { extracurricular: true },
     });
 
-    // Check schedule conflict
+    // Check schedule conflict (using time overlap)
     const conflict = myMemberships.find(
       (m) =>
-        m.extracurricular.scheduleDay === ekskul.scheduleDay &&
-        m.extracurricular.scheduleTime === ekskul.scheduleTime &&
+        m.extracurricular.scheduleDay.trim().toLowerCase() ===
+          ekskul.scheduleDay.trim().toLowerCase() &&
+        timesOverlap(m.extracurricular.scheduleTime, ekskul.scheduleTime) &&
         m.extracurricularId !== ekskul.id
     );
     if (conflict) {
@@ -488,9 +490,11 @@ export async function POST(req: Request) {
       );
     }
 
-    // Check max elective quota
+    // Check max elective quota (AKTIF + SELEKSI count toward choice limit)
     const electiveCount = myMemberships.filter(
-      (m) => !m.extracurricular.isMandatory && m.status === "AKTIF"
+      (m) =>
+        !m.extracurricular.isMandatory &&
+        (m.status === "AKTIF" || m.status === "SELEKSI")
     ).length;
     const maxChoice = settings?.maxEkskulChoice ?? 2;
     if (!ekskul.isMandatory && electiveCount >= maxChoice) {
@@ -538,6 +542,12 @@ export async function POST(req: Request) {
     const ekskul = await prisma.extracurricular.findUnique({
       where: { id: body.extracurricularId },
     });
+    if (ekskul?.isMandatory) {
+      return NextResponse.json(
+        { error: "Ekskul wajib tidak dapat ditinggalkan secara mandiri." },
+        { status: 400 }
+      );
+    }
     const openUntil = ekskul?.regOpenUntil || settings?.ekskulOpenUntil || "2099-12-31";
     if (today > openUntil) {
       return NextResponse.json(
@@ -555,6 +565,7 @@ export async function POST(req: Request) {
       },
       data: { status: "KELUAR" },
     });
+    await promoteNextWaitingList(body.extracurricularId, today);
     return NextResponse.json({ ok: true });
   }
 

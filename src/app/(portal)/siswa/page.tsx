@@ -1251,6 +1251,11 @@ export default function SiswaPage() {
                         <p className="text-xs text-slate-500">
                           Status: <b>{m.status}</b> • Kehadiran: <b>{pct}%</b> ({hadir}/{atts.length})
                         </p>
+                        {m.status === "DITOLAK" && m.rejectionReason && (
+                          <p className="text-xs text-rose-700 font-semibold mt-0.5">
+                            Alasan: {m.rejectionReason}
+                          </p>
+                        )}
                       </div>
                       <button
                         onClick={() => leaveEkskul(m.extracurricularId)}
@@ -1259,6 +1264,24 @@ export default function SiswaPage() {
                         {m.status === "WAITING_LIST" ? "Batalkan Antrean" : "Keluar"}
                       </button>
                     </div>
+                    {atts.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {atts.slice(0, 12).map((a: any) => (
+                          <span
+                            key={a.id}
+                            className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                              a.status === "HADIR" || a.status === "DISPENSASI_LOMBA"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : a.status === "ALPA"
+                                ? "bg-rose-100 text-rose-800"
+                                : "bg-amber-100 text-amber-800"
+                            }`}
+                          >
+                            {String(a.date || "").slice(5)} {String(a.status || "")[0]}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                     {m.extracurricular.infoBoards.map((ib: any) => (
                       <p key={ib.id} className="text-xs bg-white p-2 rounded-xl border">
                         <b>{ib.title}:</b> {ib.content}

@@ -986,6 +986,7 @@ export default function GuruPage() {
               .map((st: any) => {
               const isLate = (data.gateLateStudentIds || []).includes(st.id);
               const prior = data.priorExcusedMap?.[st.id];
+              const disp = data.dispensasiMap?.[st.id];
               return (
                 <div
                   key={st.id}
@@ -1011,6 +1012,19 @@ export default function GuruPage() {
                         <span className="text-[10px] px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold">
                           Info Sebelumnya: {prior}
                         </span>
+                      )}
+                      {disp && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDirty(true);
+                            setAttMap({ ...attMap, [st.id]: "IZIN" });
+                          }}
+                          title="Klik untuk set status IZIN (Dispensasi Lomba)"
+                          className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-bold hover:bg-indigo-200"
+                        >
+                          🏅 Dispensasi Lomba: {disp} (Set IZIN)
+                        </button>
                       )}
                     </p>
                     <p className="text-xs text-slate-500">NIS: {st.nis}</p>
